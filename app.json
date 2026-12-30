@@ -2,6 +2,7 @@
   "expo": {
     "name": "FitWheel",
     "slug": "fitwheel",
+    "owner": "timru",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -27,6 +28,11 @@
     "web": {
       "favicon": "./assets/favicon.png",
       "backgroundColor": "#0B0D12"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "6061f90f-7c6b-4d4b-8ae5-eedbbc791a93"
+      }
     }
   }
 }
