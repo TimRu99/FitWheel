@@ -11,8 +11,9 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Exercise, ExerciseStats, WorkoutLog } from '../types';
 import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '../data/defaultExercises';
-import { Colors, Radius, Spacing } from '../theme';
-import { formatDateDE, formatRelativeDateDE, formatWeight, summarizeSets } from '../utils/format';
+import { useTheme } from '../context/AppContext';
+import { Radius, Spacing } from '../theme';
+import { formatDateDE, formatWeight, summarizeSets } from '../utils/format';
 
 interface ExerciseDetailModalProps {
   visible: boolean;
@@ -21,7 +22,8 @@ interface ExerciseDetailModalProps {
   logs: WorkoutLog[];
   onClose: () => void;
   onAddLog: (exercise: Exercise) => void;
-  onDeleteLog: (logId: string) => void;
+  onEditLog?: (exercise: Exercise, log: WorkoutLog) => void;
+  onRequestDeleteLog: (log: WorkoutLog) => void;
 }
 
 export function ExerciseDetailModal({
@@ -31,90 +33,148 @@ export function ExerciseDetailModal({
   logs,
   onClose,
   onAddLog,
-  onDeleteLog,
+  onEditLog,
+  onRequestDeleteLog,
 }: ExerciseDetailModalProps) {
+  const colors = useTheme();
   if (!exercise) return null;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
+        <View
+          style={[
+            styles.sheet,
+            { backgroundColor: colors.surface, borderColor: colors.borderLight },
+          ]}
+        >
+          <View style={[styles.handle, { backgroundColor: colors.borderLight }]} />
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.title}>{exercise.name}</Text>
-              <Text style={styles.subtitle}>
+              <Text style={[styles.title, { color: colors.text }]}>{exercise.name}</Text>
+              <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
                 {EQUIPMENT_LABELS[exercise.equipment]} ·{' '}
                 {exercise.muscleGroups.map((m) => MUSCLE_LABELS[m]).join(', ')}
               </Text>
             </View>
             <Pressable onPress={onClose} hitSlop={10}>
-              <Ionicons name="close" size={24} color={Colors.textSecondary} />
+              <Ionicons name="close" size={24} color={colors.textSecondary} />
             </Pressable>
           </View>
 
-          {/* Stat Pills */}
           <View style={styles.statGrid}>
-            <View style={styles.statCard}>
-              <Text style={styles.statLabel}>Einheiten</Text>
-              <Text style={styles.statValue}>{stats?.totalSessions ?? 0}</Text>
+            <View
+              style={[
+                styles.statCard,
+                { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.statLabel, { color: colors.textMuted }]}>Einheiten</Text>
+              <Text style={[styles.statValue, { color: colors.text }]}>
+                {stats?.totalSessions ?? 0}
+              </Text>
             </View>
-            <View style={styles.statCard}>
-              <Text style={styles.statLabel}>Max. Gewicht</Text>
-              <Text style={[styles.statValue, { color: Colors.gold }]}>
+            <View
+              style={[
+                styles.statCard,
+                { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.statLabel, { color: colors.textMuted }]}>Max. Gewicht</Text>
+              <Text style={[styles.statValue, { color: colors.gold }]}>
                 {stats && stats.bestWeight > 0 ? formatWeight(stats.bestWeight) : '—'}
               </Text>
             </View>
-            <View style={styles.statCard}>
-              <Text style={styles.statLabel}>Zuletzt</Text>
-              <Text style={[styles.statValue, { fontSize: 13.5 }]}>
-                {stats?.lastLog ? formatRelativeDateDE(stats.lastLog.date) : 'Noch nie'}
+            <View
+              style={[
+                styles.statCard,
+                { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.statLabel, { color: colors.textMuted }]}>Zuletzt</Text>
+              <Text
+                style={[
+                  styles.statValue,
+                  { fontSize: 13, color: colors.text, fontVariant: ['tabular-nums'] },
+                ]}
+              >
+                {stats?.lastLog ? formatDateDE(stats.lastLog.date) : 'Noch nie'}
               </Text>
             </View>
           </View>
 
           <Pressable
             onPress={() => onAddLog(exercise)}
-            style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.9 }]}
+            style={({ pressed }) => [
+              styles.primaryBtn,
+              { backgroundColor: colors.accent },
+              pressed && { opacity: 0.9 },
+            ]}
           >
-            <Ionicons name="add-circle-outline" size={20} color={Colors.accentText} />
-            <Text style={styles.primaryBtnText}>Neuen Eintrag loggen</Text>
+            <Ionicons name="add-circle-outline" size={20} color={colors.accentText} />
+            <Text style={[styles.primaryBtnText, { color: colors.accentText }]}>
+              Neuen Eintrag loggen
+            </Text>
           </Pressable>
 
-          <Text style={styles.sectionTitle}>Verlauf</Text>
+          <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>Verlauf</Text>
 
           <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
             {logs.length === 0 ? (
               <View style={styles.emptyBox}>
-                <Ionicons name="document-text-outline" size={28} color={Colors.textMuted} />
-                <Text style={styles.emptyText}>
+                <Ionicons name="document-text-outline" size={28} color={colors.textMuted} />
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
                   Noch keine Einträge für diese Übung gespeichert.
                 </Text>
               </View>
             ) : (
               logs.map((log) => (
-                <View key={log.id} style={styles.logCard}>
+                <View
+                  key={log.id}
+                  style={[
+                    styles.logCard,
+                    { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+                  ]}
+                >
                   <View style={styles.logTop}>
-                    <View>
-                      <Text style={styles.logDate}>{formatDateDE(log.date)}</Text>
-                      <Text style={styles.logRelative}>{formatRelativeDateDE(log.date)}</Text>
+                    <Text style={[styles.logDate, { color: colors.text }]}>
+                      {formatDateDE(log.date)}
+                    </Text>
+                    <View style={styles.logActions}>
+                      {onEditLog && (
+                        <Pressable
+                          onPress={() => onEditLog(exercise, log)}
+                          hitSlop={8}
+                          style={styles.iconBtn}
+                        >
+                          <Ionicons name="pencil-outline" size={17} color={colors.accent} />
+                        </Pressable>
+                      )}
+                      <Pressable
+                        onPress={() => onRequestDeleteLog(log)}
+                        hitSlop={8}
+                        style={styles.iconBtn}
+                      >
+                        <Ionicons name="trash-outline" size={17} color={colors.textMuted} />
+                      </Pressable>
                     </View>
-                    <Pressable onPress={() => onDeleteLog(log.id)} hitSlop={8}>
-                      <Ionicons name="trash-outline" size={18} color={Colors.textMuted} />
-                    </Pressable>
                   </View>
-                  <Text style={styles.logSummary}>{summarizeSets(log.sets)}</Text>
+                  <Text style={[styles.logSummary, { color: colors.accent }]}>
+                    {summarizeSets(log.sets)}
+                  </Text>
                   <View style={styles.setWrap}>
                     {log.sets.map((s, idx) => (
-                      <View key={s.id} style={styles.setBadge}>
-                        <Text style={styles.setBadgeText}>
-                          S{idx + 1}: {s.weight > 0 ? formatWeight(s.weight) : 'KG'} × {s.reps}
+                      <View
+                        key={s.id}
+                        style={[styles.setBadge, { backgroundColor: colors.surfaceHigh }]}
+                      >
+                        <Text style={[styles.setBadgeText, { color: colors.textSecondary }]}>
+                          S{idx + 1}: {s.weight > 0 ? formatWeight(s.weight) : 'BW'} × {s.reps}
                         </Text>
                       </View>
                     ))}
                   </View>
-                  {log.note ? <Text style={styles.logNote}>„{log.note}“</Text> : null}
                 </View>
               ))
             )}
@@ -132,11 +192,9 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: Colors.surface,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     borderTopWidth: 1,
-    borderColor: Colors.borderLight,
     paddingHorizontal: Spacing.lg,
     paddingTop: 10,
     paddingBottom: Platform.OS === 'ios' ? 32 : Spacing.lg,
@@ -146,7 +204,6 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: Colors.borderLight,
     alignSelf: 'center',
     marginBottom: Spacing.md,
   },
@@ -157,12 +214,10 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   title: {
-    color: Colors.text,
     fontSize: 21,
     fontWeight: '800',
   },
   subtitle: {
-    color: Colors.textSecondary,
     fontSize: 13,
     marginTop: 2,
   },
@@ -173,21 +228,17 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: Colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: Colors.border,
     borderRadius: Radius.md,
     padding: Spacing.sm,
     alignItems: 'center',
   },
   statLabel: {
-    color: Colors.textMuted,
     fontSize: 11,
     fontWeight: '700',
     marginBottom: 3,
   },
   statValue: {
-    color: Colors.text,
     fontSize: 16,
     fontWeight: '800',
   },
@@ -196,18 +247,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: Colors.accent,
     paddingVertical: 13,
     borderRadius: Radius.md,
     marginBottom: Spacing.lg,
   },
   primaryBtnText: {
-    color: Colors.accentText,
     fontSize: 14.5,
     fontWeight: '800',
   },
   sectionTitle: {
-    color: Colors.textSecondary,
     fontSize: 12,
     fontWeight: '800',
     textTransform: 'uppercase',
@@ -215,7 +263,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   scroll: {
-    maxHeight: 340,
+    flexShrink: 1,
   },
   emptyBox: {
     alignItems: 'center',
@@ -223,14 +271,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyText: {
-    color: Colors.textMuted,
     fontSize: 13,
     textAlign: 'center',
   },
   logCard: {
-    backgroundColor: Colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: Colors.border,
     borderRadius: Radius.md,
     padding: Spacing.md,
     marginBottom: Spacing.sm,
@@ -242,16 +287,19 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   logDate: {
-    color: Colors.text,
     fontSize: 14,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
-  logRelative: {
-    color: Colors.textMuted,
-    fontSize: 11.5,
+  logActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  iconBtn: {
+    padding: 4,
   },
   logSummary: {
-    color: Colors.accent,
     fontSize: 15,
     fontWeight: '800',
     marginBottom: 8,
@@ -262,20 +310,12 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   setBadge: {
-    backgroundColor: Colors.surfaceHigh,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: Radius.sm,
   },
   setBadgeText: {
-    color: Colors.textSecondary,
     fontSize: 12,
     fontWeight: '600',
-  },
-  logNote: {
-    color: Colors.textSecondary,
-    fontSize: 12.5,
-    fontStyle: 'italic',
-    marginTop: 8,
   },
 });

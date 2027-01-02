@@ -1,4 +1,4 @@
-# FitWheel 🎡💪
+# Gym Randomizer 🏋️‍♂️🎡
 
 Deine persönliche Cross-Platform Gym-App (Android, iOS & Web) mit **React Native + Expo** – 100 % offline, ohne Login und ohne Server.
 
@@ -29,3 +29,9 @@ npx eas-cli@latest build --platform android --profile preview   # direkte FitWhe
 npx eas-cli@latest build --platform android --profile production # signiertes .aab für den Play Store
 npx eas-cli@latest build --platform ios --profile production     # Cloud-Build für TestFlight / App Store
 ```
+
+## Übungsdatenbank & Credits
+Enthält **734 deutsche Übungen** (708 aus RepDB + 26 FitWheel Studio-Pack Maschinen- & Kabel-Klassiker) inkl. Start- & Endpositions-Illustrationen sowie Schritt-für-Schritt-Anleitungen.
+
+Exercise data by [RepDB](https://repdb.co)
+

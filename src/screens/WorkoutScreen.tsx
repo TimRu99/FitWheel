@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -7,26 +8,35 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
-import { ALL_MUSCLES, EQUIPMENT_LABELS, MUSCLE_LABELS, SPLIT_META } from '../data/defaultExercises';
+import {
+  ALL_MUSCLES,
+  MUSCLE_LABELS,
+  SPLIT_META,
+  SPLIT_SYSTEMS,
+  formatCustomDayLabel,
+} from '../data/defaultExercises';
 import { Exercise } from '../types';
-import { Colors, Radius, Spacing } from '../theme';
+import { Radius, Spacing } from '../theme';
 import { SpinWheel } from '../components/SpinWheel';
 import { WheelResultModal } from '../components/WheelResultModal';
 import { LogSetModal } from '../components/LogSetModal';
+import { GripPlateLogo } from '../components/GripPlateLogo';
 import { formatDateDE, summarizeSets } from '../utils/format';
 
 export function WorkoutScreen() {
   const {
     state,
+    colors,
     activeGym,
     wheelPool,
     doneTodaySet,
     skippedTodaySet,
+    setSplitSystem,
     setSelectedSplit,
+    setSelectedCustomSplitDayId,
     toggleCustomMuscle,
-    toggleBlockedEquipment,
     skipExerciseToday,
     toggleExerciseBlocked,
     resetTodaySession,
@@ -35,10 +45,11 @@ export function WorkoutScreen() {
   } = useApp();
 
   const { width } = useWindowDimensions();
-  const wheelSize = Math.min(324, Math.max(256, width - 48));
+  const wheelSize = Math.min(308, Math.max(248, width - 64));
 
   const [resultExercise, setResultExercise] = useState<Exercise | null>(null);
   const [loggingExercise, setLoggingExercise] = useState<Exercise | null>(null);
+  const [showSplitPicker, setShowSplitPicker] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -46,17 +57,31 @@ export function WorkoutScreen() {
     setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 2600);
   };
 
-  const currentSplitMeta = SPLIT_META.find((s) => s.id === state.selectedSplit) ?? SPLIT_META[0];
-  const bodyweightBlocked = state.filters.blockedEquipment.includes('bodyweight');
+  const activeSystem = useMemo(
+    () => SPLIT_SYSTEMS.find((s) => s.id === state.splitSystem) ?? SPLIT_SYSTEMS[0],
+    [state.splitSystem]
+  );
+
+  const isCustomEditableSplit =
+    state.splitSystem === 'four_split' || state.splitSystem === 'five_split';
+
+  const visibleSplitDays = useMemo(() => {
+    if (state.splitSystem === 'four_split' || state.splitSystem === 'five_split') {
+      return state.customSplits[state.splitSystem].map((day, idx) => ({
+        id: day.id,
+        label: formatCustomDayLabel(day.muscles, `Tag ${idx + 1}`),
+        mciIcon: ['dumbbell', 'weight-lifter', 'lightning-bolt', 'run-fast', 'arm-flex'][idx % 5],
+      }));
+    }
+    return activeSystem.days
+      .map((dayId) => SPLIT_META.find((m) => m.id === dayId))
+      .filter((item): item is (typeof SPLIT_META)[number] => !!item);
+  }, [activeSystem, state.splitSystem, state.customSplits]);
 
   const doneTodayExercises = useMemo(
     () => state.exercises.filter((ex) => doneTodaySet.has(ex.id)),
     [state.exercises, doneTodaySet]
   );
-
-  const handleWheelResult = (exercise: Exercise) => {
-    setResultExercise(exercise);
-  };
 
   const handleSaveLog = (input: {
     exerciseId: string;
@@ -66,81 +91,154 @@ export function WorkoutScreen() {
   }) => {
     logWorkout(input);
     setLoggingExercise(null);
-    showToast('Sätze gespeichert! 💪');
+    showToast('Sätze gespeichert!');
   };
 
+  const useEqualGrid = visibleSplitDays.length <= 3;
+
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: colors.bg }]}>
+      {/* Elevated Depth Header */}
+      <View
+        style={[
+          styles.headerSurface,
+          {
+            backgroundColor: colors.headerBg,
+            borderBottomColor: colors.border,
+          },
+        ]}
+      >
+        <View style={styles.brandRow}>
+          <GripPlateLogo size={36} />
+          <Text style={[styles.brand, { color: colors.text }]} numberOfLines={1}>
+            GYM <Text style={{ color: colors.accent }}>RANDOMIZER</Text>
+          </Text>
+        </View>
+
+        <View
+          style={[
+            styles.gymPill,
+            { backgroundColor: colors.surfaceElevated, borderColor: colors.borderLight },
+          ]}
+        >
+          <MaterialCommunityIcons name="map-marker-radius" size={14} color={colors.accent} />
+          <Text style={[styles.gymPillText, { color: colors.text }]} numberOfLines={1}>
+            {activeGym?.name ?? 'Gym 1'}
+          </Text>
+        </View>
+      </View>
+
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.brand}>
-              FIT<Text style={{ color: Colors.accent }}>WHEEL</Text>
-            </Text>
-            <Text style={styles.subtitle}>
-              {activeGym?.name ?? 'Mein Gym'} · {wheelPool.length} Übungen im Rad
-            </Text>
+        {/* Split Day Row (ONLY the days from the user's selected split system!) */}
+        {useEqualGrid ? (
+          <View style={styles.splitGrid}>
+            {visibleSplitDays.map((split) => {
+              const active = state.selectedSplit === split.id;
+              return (
+                <Pressable
+                  key={split.id}
+                  onPress={() => setSelectedSplit(split.id as any)}
+                  style={[
+                    styles.splitTile,
+                    {
+                      backgroundColor: active ? colors.surfaceElevated : colors.surface,
+                      borderColor: active ? colors.accent : colors.border,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.splitIconCircle,
+                      {
+                        backgroundColor: active ? colors.accentDim : colors.surfaceElevated,
+                      },
+                    ]}
+                  >
+                    <MaterialCommunityIcons
+                      name={split.mciIcon as any}
+                      size={20}
+                      color={active ? colors.accent : colors.textSecondary}
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      styles.splitTileLabel,
+                      { color: active ? colors.accent : colors.text },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {split.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
-
-          <Pressable
-            onPress={() => toggleBlockedEquipment('bodyweight')}
-            style={[styles.quickChip, bodyweightBlocked && styles.quickChipActive]}
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.splitScrollRow}
           >
-            <Ionicons
-              name={bodyweightBlocked ? 'ban' : 'body-outline'}
-              size={14}
-              color={bodyweightBlocked ? Colors.accentText : Colors.textSecondary}
-            />
-            <Text
-              style={[
-                styles.quickChipText,
-                bodyweightBlocked && { color: Colors.accentText, fontWeight: '800' },
-              ]}
-            >
-              {bodyweightBlocked ? 'Ohne Eigengew.' : 'Eigengew. an'}
-            </Text>
-          </Pressable>
-        </View>
+            {visibleSplitDays.map((split) => {
+              const active = isCustomEditableSplit
+                ? state.selectedCustomSplitDayId === split.id
+                : state.selectedSplit === split.id;
+              return (
+                <Pressable
+                  key={split.id}
+                  onPress={() =>
+                    isCustomEditableSplit
+                      ? setSelectedCustomSplitDayId(split.id)
+                      : setSelectedSplit(split.id as any)
+                  }
+                  style={[
+                    styles.splitScrollTile,
+                    {
+                      backgroundColor: active ? colors.surfaceElevated : colors.surface,
+                      borderColor: active ? colors.accent : colors.border,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.splitIconCircle,
+                      {
+                        backgroundColor: active ? colors.accentDim : colors.surfaceElevated,
+                      },
+                    ]}
+                  >
+                    <MaterialCommunityIcons
+                      name={split.mciIcon as any}
+                      size={19}
+                      color={active ? colors.accent : colors.textSecondary}
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      styles.splitTileLabel,
+                      { color: active ? colors.accent : colors.text },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {split.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
 
-        {/* Split Selector */}
-        <Text style={styles.sectionLabel}>Heute steht an</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.splitRow}
-        >
-          {SPLIT_META.map((split) => {
-            const active = state.selectedSplit === split.id;
-            return (
-              <Pressable
-                key={split.id}
-                onPress={() => setSelectedSplit(split.id)}
-                style={[styles.splitCard, active && styles.splitCardActive]}
-              >
-                <Ionicons
-                  name={split.icon as any}
-                  size={18}
-                  color={active ? Colors.accent : Colors.textSecondary}
-                />
-                <Text style={[styles.splitLabel, active && styles.splitLabelActive]}>
-                  {split.label}
-                </Text>
-                <Text style={styles.splitSub} numberOfLines={1}>
-                  {split.subtitle}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        {/* Custom muscle combo chips */}
+        {/* Custom muscle combo chips (only when Eigene Kombi is selected) */}
         {state.selectedSplit === 'custom' && (
-          <View style={styles.customBox}>
-            <Text style={styles.customTitle}>Eigene Muskel-Kombi wählen</Text>
+          <View
+            style={[
+              styles.customBox,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <View style={styles.muscleWrap}>
               {ALL_MUSCLES.map((m) => {
                 const active = state.customMuscles.includes(m);
@@ -148,9 +246,20 @@ export function WorkoutScreen() {
                   <Pressable
                     key={m}
                     onPress={() => toggleCustomMuscle(m)}
-                    style={[styles.muscleChip, active && styles.muscleChipActive]}
+                    style={[
+                      styles.muscleChip,
+                      {
+                        backgroundColor: active ? colors.accentDim : colors.surfaceElevated,
+                        borderColor: active ? colors.accent : colors.border,
+                      },
+                    ]}
                   >
-                    <Text style={[styles.muscleChipText, active && styles.muscleChipTextActive]}>
+                    <Text
+                      style={[
+                        styles.muscleChipText,
+                        { color: active ? colors.accent : colors.textSecondary },
+                      ]}
+                    >
                       {MUSCLE_LABELS[m]}
                     </Text>
                   </Pressable>
@@ -160,97 +269,170 @@ export function WorkoutScreen() {
           </View>
         )}
 
-        {/* Active filter badges */}
-        {state.filters.blockedEquipment.length > 0 && (
-          <View style={styles.activeFiltersRow}>
-            <Ionicons name="funnel-outline" size={13} color={Colors.textMuted} />
-            <Text style={styles.activeFiltersText}>
-              Geblockt:{' '}
-              {state.filters.blockedEquipment.map((eq) => EQUIPMENT_LABELS[eq]).join(', ')}
-            </Text>
-          </View>
-        )}
-
-        {/* Spin Wheel Hero */}
-        <View style={styles.wheelCard}>
-          <View style={styles.wheelMetaRow}>
-            <View style={styles.poolBadge}>
-              <Text style={styles.poolBadgeText}>
-                {currentSplitMeta.label} · {wheelPool.length} frei
-              </Text>
-            </View>
-            {(doneTodaySet.size > 0 || skippedTodaySet.size > 0) && (
-              <Pressable onPress={resetTodaySession} hitSlop={8}>
-                <Text style={styles.resetLink}>Tag resetten</Text>
-              </Pressable>
-            )}
-          </View>
-
+        {/* Spin Wheel Hero Card */}
+        <View
+          style={[
+            styles.wheelCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
           <SpinWheel
             exercises={wheelPool}
             size={wheelSize}
-            onResult={handleWheelResult}
+            onResult={setResultExercise}
           />
+        </View>
 
-          <Text style={styles.wheelHint}>
-            Tippe auf <Text style={{ color: Colors.accent, fontWeight: '800' }}>DREH</Text>, um
-            deine nächste Übung zu würfeln.
-          </Text>
+        {/* Bottom Info & Action Row (fills space cleanly with real utility) */}
+        <View style={styles.bottomGrid}>
+          <Pressable
+            onPress={() => setShowSplitPicker(true)}
+            style={[
+              styles.infoTile,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <View style={styles.infoTileTop}>
+              <MaterialCommunityIcons name="swap-horizontal" size={16} color={colors.accent} />
+              <Text style={[styles.infoTileLabel, { color: colors.textMuted }]}>SPLIT-SYSTEM</Text>
+            </View>
+            <Text style={[styles.infoTileValue, { color: colors.text }]} numberOfLines={1}>
+              {activeSystem.label}
+            </Text>
+          </Pressable>
+
+          <View
+            style={[
+              styles.infoTile,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <View style={styles.infoTileTop}>
+              <Ionicons name="checkmark-circle" size={15} color={colors.green} />
+              <Text style={[styles.infoTileLabel, { color: colors.textMuted }]}>HEUTE</Text>
+              {(doneTodaySet.size > 0 || skippedTodaySet.size > 0) && (
+                <Pressable onPress={resetTodaySession} hitSlop={8} style={{ marginLeft: 'auto' }}>
+                  <Text style={[styles.resetMini, { color: colors.cyan }]}>Reset</Text>
+                </Pressable>
+              )}
+            </View>
+            <Text style={[styles.infoTileValue, { color: colors.text }]}>
+              {doneTodaySet.size} erledigt
+              {skippedTodaySet.size > 0 ? ` · ${skippedTodaySet.size} skip` : ''}
+            </Text>
+          </View>
         </View>
 
         {/* Done Today List */}
         {doneTodayExercises.length > 0 && (
           <View style={styles.todaySection}>
-            <View style={styles.todayHeader}>
-              <Ionicons name="checkmark-circle" size={18} color={Colors.green} />
-              <Text style={styles.todayTitle}>
-                Heute erledigt ({doneTodayExercises.length})
-              </Text>
-            </View>
             {doneTodayExercises.map((ex) => {
               const stats = getStats(ex.id);
               return (
                 <Pressable
                   key={ex.id}
                   onPress={() => setLoggingExercise(ex)}
-                  style={styles.todayCard}
+                  style={[
+                    styles.todayCard,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
                 >
+                  <Ionicons name="checkmark-circle" size={18} color={colors.green} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.todayExName}>{ex.name}</Text>
-                    <Text style={styles.todayExMeta}>
+                    <Text style={[styles.todayExName, { color: colors.text }]}>{ex.name}</Text>
+                    <Text style={[styles.todayExMeta, { color: colors.textSecondary }]}>
                       {stats.lastLog
                         ? `${summarizeSets(stats.lastLog.sets)} · ${formatDateDE(stats.lastLog.date)}`
-                        : 'Als erledigt markiert'}
+                        : 'Erledigt'}
                     </Text>
                   </View>
-                  <Ionicons name="add-circle-outline" size={20} color={Colors.accent} />
+                  <Ionicons name="add-circle-outline" size={20} color={colors.accent} />
                 </Pressable>
               );
             })}
-          </View>
-        )}
-
-        {/* Skipped info */}
-        {skippedTodaySet.size > 0 && (
-          <View style={styles.skippedNote}>
-            <Ionicons name="eye-off-outline" size={14} color={Colors.orange} />
-            <Text style={styles.skippedNoteText}>
-              {skippedTodaySet.size}{' '}
-              {skippedTodaySet.size === 1 ? 'Übung' : 'Übungen'} für heute übersprungen
-              (belegt/Skip).
-            </Text>
           </View>
         )}
       </ScrollView>
 
       {/* Toast */}
       {toast && (
-        <View style={styles.toast} pointerEvents="none">
-          <Text style={styles.toastText}>{toast}</Text>
+        <View
+          style={[
+            styles.toast,
+            { backgroundColor: colors.surfaceHigh, borderColor: colors.accent },
+          ]}
+          pointerEvents="none"
+        >
+          <Text style={[styles.toastText, { color: colors.text }]}>{toast}</Text>
         </View>
       )}
 
-      {/* Wheel Result Memory Modal */}
+      {/* Quick Split System Switcher Modal */}
+      <Modal
+        visible={showSplitPicker}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowSplitPicker(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowSplitPicker(false)} />
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: colors.surface, borderColor: colors.borderLight },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>Wie trainierst du?</Text>
+              <Pressable onPress={() => setShowSplitPicker(false)} hitSlop={8}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+            {SPLIT_SYSTEMS.map((sys, idx) => {
+              const active = sys.id === state.splitSystem;
+              const isLast = idx === SPLIT_SYSTEMS.length - 1;
+              return (
+                <Pressable
+                  key={sys.id}
+                  onPress={() => {
+                    setSplitSystem(sys.id);
+                    setShowSplitPicker(false);
+                  }}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    paddingVertical: 14,
+                    paddingHorizontal: 10,
+                    borderRadius: Radius.sm,
+                    backgroundColor: active ? colors.accentDim : 'transparent',
+                    borderBottomColor: colors.border,
+                    borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth,
+                  }}
+                >
+                  <Text
+                    style={{
+                      flex: 1,
+                      fontSize: 14.5,
+                      fontWeight: '700',
+                      color: active ? colors.accent : colors.text,
+                    }}
+                  >
+                    {sys.label}
+                  </Text>
+                  {active ? (
+                    <Ionicons name="checkmark" size={20} color={colors.accent} />
+                  ) : (
+                    <View style={{ width: 20 }} />
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      </Modal>
+
       <WheelResultModal
         visible={!!resultExercise}
         exercise={resultExercise}
@@ -260,13 +442,11 @@ export function WorkoutScreen() {
           setResultExercise(null);
           setLoggingExercise(ex);
         }}
-        onSpinAgain={() => {
-          setResultExercise(null);
-        }}
+        onSpinAgain={() => setResultExercise(null)}
         onSkipToday={(ex) => {
           skipExerciseToday(ex.id);
           setResultExercise(null);
-          showToast(`${ex.name} für heute übersprungen`);
+          showToast(`${ex.name} übersprungen`);
         }}
         onBlockExercise={(ex) => {
           toggleExerciseBlocked(ex.id);
@@ -275,7 +455,6 @@ export function WorkoutScreen() {
         }}
       />
 
-      {/* Quick Set Logger */}
       <LogSetModal
         visible={!!loggingExercise}
         exercise={loggingExercise}
@@ -290,100 +469,98 @@ export function WorkoutScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: Colors.bg,
   },
-  scrollContent: {
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.sm,
-    paddingBottom: 36,
-  },
-  header: {
+  headerSurface: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    flex: 1,
+    marginRight: 8,
   },
   brand: {
-    color: Colors.text,
-    fontSize: 25,
+    fontSize: 17.5,
     fontWeight: '900',
-    letterSpacing: 1,
+    letterSpacing: 0.6,
   },
-  subtitle: {
-    color: Colors.textSecondary,
-    fontSize: 12.5,
-    marginTop: 1,
-  },
-  quickChip: {
+  gymPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: Colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: Colors.border,
     paddingHorizontal: 11,
-    paddingVertical: 7,
+    paddingVertical: 6,
     borderRadius: Radius.pill,
+    maxWidth: 130,
   },
-  quickChipActive: {
-    backgroundColor: Colors.accent,
-    borderColor: Colors.accent,
-  },
-  quickChipText: {
-    color: Colors.textSecondary,
-    fontSize: 11.5,
+  gymPillText: {
+    fontSize: 12,
     fontWeight: '700',
   },
-  sectionLabel: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    marginBottom: 8,
+  scrollContent: {
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.md,
+    paddingBottom: 24,
+    gap: Spacing.md,
   },
-  splitRow: {
+  splitGrid: {
+    flexDirection: 'row',
     gap: 10,
-    paddingBottom: 6,
   },
-  splitCard: {
-    width: 132,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.md,
-    padding: 12,
-    gap: 4,
+  splitTile: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderRadius: Radius.lg,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    gap: 7,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 2,
   },
-  splitCardActive: {
-    backgroundColor: Colors.surfaceElevated,
-    borderColor: Colors.accent,
+  splitScrollRow: {
+    gap: 10,
+    paddingRight: 4,
   },
-  splitLabel: {
-    color: Colors.text,
-    fontSize: 14.5,
+  splitScrollTile: {
+    minWidth: 104,
+    borderWidth: 1.5,
+    borderRadius: Radius.lg,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    gap: 7,
+  },
+  splitIconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  splitTileLabel: {
+    fontSize: 13.5,
     fontWeight: '800',
-  },
-  splitLabelActive: {
-    color: Colors.accent,
-  },
-  splitSub: {
-    color: Colors.textMuted,
-    fontSize: 11,
   },
   customBox: {
-    backgroundColor: Colors.surface,
     borderWidth: 1,
-    borderColor: Colors.border,
     borderRadius: Radius.md,
     padding: 12,
-    marginTop: 8,
-  },
-  customTitle: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 8,
   },
   muscleWrap: {
     flexDirection: 'row',
@@ -391,138 +568,123 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   muscleChip: {
-    backgroundColor: Colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: Colors.border,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: Radius.pill,
   },
-  muscleChipActive: {
-    backgroundColor: Colors.accentDim,
-    borderColor: Colors.accent,
-  },
   muscleChipText: {
-    color: Colors.textSecondary,
     fontSize: 12,
-    fontWeight: '600',
-  },
-  muscleChipTextActive: {
-    color: Colors.accent,
-    fontWeight: '800',
-  },
-  activeFiltersRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-    paddingHorizontal: 4,
-  },
-  activeFiltersText: {
-    color: Colors.textMuted,
-    fontSize: 11.5,
+    fontWeight: '700',
   },
   wheelCard: {
-    backgroundColor: Colors.surface,
     borderWidth: 1,
-    borderColor: Colors.border,
     borderRadius: Radius.xl,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.sm,
+    padding: Spacing.md,
     alignItems: 'center',
-    marginTop: Spacing.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    elevation: 3,
   },
-  wheelMetaRow: {
-    width: '100%',
+  bottomGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    marginBottom: 6,
+    gap: 10,
   },
-  poolBadge: {
-    backgroundColor: Colors.surfaceElevated,
+  infoTile: {
+    flex: 1,
     borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Radius.pill,
+    borderRadius: Radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 4,
   },
-  poolBadgeText: {
-    color: Colors.textSecondary,
-    fontSize: 11.5,
-    fontWeight: '700',
+  infoTileTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
-  resetLink: {
-    color: Colors.cyan,
-    fontSize: 12,
-    fontWeight: '700',
+  infoTileLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
   },
-  wheelHint: {
-    color: Colors.textMuted,
-    fontSize: 12,
-    marginTop: 6,
-    textAlign: 'center',
+  infoTileValue: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  resetMini: {
+    fontSize: 10.5,
+    fontWeight: '800',
   },
   todaySection: {
-    marginTop: Spacing.lg,
-  },
-  todayHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 8,
-  },
-  todayTitle: {
-    color: Colors.text,
-    fontSize: 15,
-    fontWeight: '800',
+    gap: 8,
   },
   todayCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
+    gap: 10,
     borderWidth: 1,
-    borderColor: Colors.border,
     borderRadius: Radius.md,
-    padding: 13,
-    marginBottom: 8,
+    padding: 12,
   },
   todayExName: {
-    color: Colors.text,
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: '700',
   },
   todayExMeta: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    marginTop: 2,
+    fontSize: 11.5,
+    marginTop: 1,
   },
-  skippedNote: {
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(5, 7, 11, 0.72)',
+    justifyContent: 'center',
+    padding: Spacing.lg,
+  },
+  modalCard: {
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    padding: Spacing.lg,
+    gap: 8,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  systemOption: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: Spacing.sm,
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    padding: 12,
   },
-  skippedNoteText: {
-    color: Colors.orange,
-    fontSize: 12,
-    fontWeight: '600',
+  systemOptionTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  systemOptionDesc: {
+    fontSize: 11.5,
+    marginTop: 2,
   },
   toast: {
     position: 'absolute',
-    bottom: 18,
+    bottom: 14,
     alignSelf: 'center',
-    backgroundColor: Colors.surfaceHigh,
     borderWidth: 1,
-    borderColor: Colors.accent,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: Radius.pill,
   },
   toastText: {
-    color: Colors.text,
     fontSize: 13,
     fontWeight: '700',
   },

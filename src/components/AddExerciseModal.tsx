@@ -19,7 +19,8 @@ import {
   MUSCLE_LABELS,
   SPLIT_META,
 } from '../data/defaultExercises';
-import { Colors, Radius, Spacing } from '../theme';
+import { useTheme } from '../context/AppContext';
+import { Radius, Spacing } from '../theme';
 
 type SelectableSplit = Exclude<SplitDay, 'custom'>;
 
@@ -35,6 +36,7 @@ interface AddExerciseModalProps {
 }
 
 export function AddExerciseModal({ visible, onClose, onAdd }: AddExerciseModalProps) {
+  const colors = useTheme();
   const [name, setName] = useState('');
   const [equipment, setEquipment] = useState<EquipmentType>('machine');
   const [muscles, setMuscles] = useState<MuscleGroup[]>(['chest']);
@@ -71,29 +73,45 @@ export function AddExerciseModal({ visible, onClose, onAdd }: AddExerciseModalPr
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
+        <View
+          style={[
+            styles.sheet,
+            { backgroundColor: colors.surface, borderColor: colors.borderLight },
+          ]}
+        >
+          <View style={[styles.handle, { backgroundColor: colors.borderLight }]} />
           <View style={styles.header}>
-            <Text style={styles.title}>Eigene Übung hinzufügen</Text>
+            <Text style={[styles.title, { color: colors.text }]}>Eigene Übung hinzufügen</Text>
             <Pressable onPress={onClose} hitSlop={10}>
-              <Ionicons name="close" size={24} color={Colors.textSecondary} />
+              <Ionicons name="close" size={24} color={colors.textSecondary} />
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}>
-            <Text style={styles.label}>Name der Übung</Text>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            style={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Name der Übung</Text>
             <TextInput
               value={name}
               onChangeText={setName}
               placeholder="z. B. Chest Press (Hammer Strength)"
-              placeholderTextColor={Colors.textMuted}
-              style={styles.input}
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.surfaceElevated,
+                  borderColor: colors.border,
+                  color: colors.text,
+                },
+              ]}
             />
 
-            <Text style={styles.label}>Equipment</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Equipment</Text>
             <View style={styles.chipWrap}>
               {ALL_EQUIPMENT.map((eq) => {
                 const active = equipment === eq;
@@ -101,9 +119,20 @@ export function AddExerciseModal({ visible, onClose, onAdd }: AddExerciseModalPr
                   <Pressable
                     key={eq}
                     onPress={() => setEquipment(eq)}
-                    style={[styles.chip, active && styles.chipActive]}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? colors.accentDim : colors.surfaceElevated,
+                        borderColor: active ? colors.accent : colors.border,
+                      },
+                    ]}
                   >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: active ? colors.accent : colors.textSecondary },
+                      ]}
+                    >
                       {EQUIPMENT_LABELS[eq]}
                     </Text>
                   </Pressable>
@@ -111,7 +140,7 @@ export function AddExerciseModal({ visible, onClose, onAdd }: AddExerciseModalPr
               })}
             </View>
 
-            <Text style={styles.label}>Muskelgruppen</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Muskelgruppen</Text>
             <View style={styles.chipWrap}>
               {ALL_MUSCLES.map((m) => {
                 const active = muscles.includes(m);
@@ -119,9 +148,20 @@ export function AddExerciseModal({ visible, onClose, onAdd }: AddExerciseModalPr
                   <Pressable
                     key={m}
                     onPress={() => toggleMuscle(m)}
-                    style={[styles.chip, active && styles.chipActive]}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? colors.accentDim : colors.surfaceElevated,
+                        borderColor: active ? colors.accent : colors.border,
+                      },
+                    ]}
                   >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: active ? colors.accent : colors.textSecondary },
+                      ]}
+                    >
                       {MUSCLE_LABELS[m]}
                     </Text>
                   </Pressable>
@@ -129,7 +169,7 @@ export function AddExerciseModal({ visible, onClose, onAdd }: AddExerciseModalPr
               })}
             </View>
 
-            <Text style={styles.label}>Trainingstage (Splits)</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Trainingstage</Text>
             <View style={styles.chipWrap}>
               {splitOptions.map((s) => {
                 const active = splits.includes(s.id);
@@ -137,9 +177,20 @@ export function AddExerciseModal({ visible, onClose, onAdd }: AddExerciseModalPr
                   <Pressable
                     key={s.id}
                     onPress={() => toggleSplit(s.id)}
-                    style={[styles.chip, active && styles.chipActive]}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? colors.accentDim : colors.surfaceElevated,
+                        borderColor: active ? colors.accent : colors.border,
+                      },
+                    ]}
                   >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: active ? colors.accent : colors.textSecondary },
+                      ]}
+                    >
                       {s.label}
                     </Text>
                   </Pressable>
@@ -151,10 +202,14 @@ export function AddExerciseModal({ visible, onClose, onAdd }: AddExerciseModalPr
           <Pressable
             onPress={handleSave}
             disabled={!name.trim()}
-            style={[styles.saveBtn, !name.trim() && { opacity: 0.4 }]}
+            style={[
+              styles.saveBtn,
+              { backgroundColor: colors.accent },
+              !name.trim() && { opacity: 0.4 },
+            ]}
           >
-            <Ionicons name="add-circle" size={20} color={Colors.accentText} />
-            <Text style={styles.saveBtnText}>Übung speichern</Text>
+            <Ionicons name="add-circle" size={20} color={colors.accentText} />
+            <Text style={[styles.saveBtnText, { color: colors.accentText }]}>Übung speichern</Text>
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -169,11 +224,9 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: Colors.surface,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     borderTopWidth: 1,
-    borderColor: Colors.borderLight,
     paddingHorizontal: Spacing.lg,
     paddingTop: 10,
     paddingBottom: Platform.OS === 'ios' ? 32 : Spacing.lg,
@@ -183,7 +236,6 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: Colors.borderLight,
     alignSelf: 'center',
     marginBottom: Spacing.md,
   },
@@ -194,7 +246,6 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   title: {
-    color: Colors.text,
     fontSize: 19,
     fontWeight: '800',
   },
@@ -202,7 +253,6 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   label: {
-    color: Colors.textSecondary,
     fontSize: 12,
     fontWeight: '800',
     textTransform: 'uppercase',
@@ -211,13 +261,10 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   input: {
-    backgroundColor: Colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: Colors.border,
     borderRadius: Radius.md,
     paddingHorizontal: 14,
     paddingVertical: 11,
-    color: Colors.text,
     fontSize: 14.5,
   },
   chipWrap: {
@@ -226,37 +273,24 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chip: {
-    backgroundColor: Colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: Colors.border,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: Radius.pill,
   },
-  chipActive: {
-    backgroundColor: Colors.accentDim,
-    borderColor: Colors.accent,
-  },
   chipText: {
-    color: Colors.textSecondary,
     fontSize: 12.5,
-    fontWeight: '600',
-  },
-  chipTextActive: {
-    color: Colors.accent,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   saveBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: Colors.accent,
     paddingVertical: 14,
     borderRadius: Radius.md,
   },
   saveBtnText: {
-    color: Colors.accentText,
     fontSize: 15,
     fontWeight: '800',
   },

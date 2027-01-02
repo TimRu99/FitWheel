@@ -1,13 +1,17 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  AccentPaletteId,
   EquipmentType,
   Exercise,
+  ExerciseCategory,
   ExerciseStats,
   GymProfile,
   MuscleGroup,
   PersistedAppState,
   SetEntry,
   SplitDay,
+  SplitSystemId,
+  ThemeMode,
   WorkoutLog,
 } from '../types';
 import {
@@ -17,23 +21,38 @@ import {
   saveAppState,
   serializeBackup,
 } from '../storage/appStorage';
+import { SPLIT_META, SPLIT_SYSTEMS } from '../data/defaultExercises';
+import { getThemeColors, ThemeColors } from '../theme';
 import { calculateExerciseStats, generateId, getTodayISO } from '../utils/format';
 
 interface AppContextValue {
   isReady: boolean;
   state: PersistedAppState;
+  colors: ThemeColors;
   activeGym: GymProfile;
   wheelPool: Exercise[];
   doneTodaySet: Set<string>;
   skippedTodaySet: Set<string>;
+  setThemeMode: (mode: ThemeMode) => void;
+  setAccentPalette: (accent: AccentPaletteId) => void;
+  setSplitSystem: (system: SplitSystemId) => void;
   setSelectedSplit: (split: SplitDay) => void;
+  setSelectedCustomSplitDayId: (dayId: string) => void;
+  toggleCustomSplitDayMuscle: (
+    system: 'four_split' | 'five_split',
+    dayId: string,
+    muscle: MuscleGroup
+  ) => void;
   toggleCustomMuscle: (muscle: MuscleGroup) => void;
   toggleBlockedEquipment: (equipment: EquipmentType) => void;
+  toggleBlockedCategory: (category: ExerciseCategory) => void;
   toggleExcludeDoneToday: () => void;
+  setMaxExercisesPerMuscle: (limit: number) => void;
   toggleExerciseBlocked: (exerciseId: string) => void;
   toggleExerciseAvailableInGym: (exerciseId: string) => void;
   setActiveGym: (gymId: string) => void;
   addGymProfile: (name: string) => void;
+  renameGymProfile: (gymId: string, name: string) => void;
   deleteGymProfile: (gymId: string) => void;
   addCustomExercise: (input: {
     name: string;
@@ -50,10 +69,19 @@ interface AppContextValue {
     date: string;
     sets: Omit<SetEntry, 'id'>[];
     note?: string;
+    gymId?: string;
+    splitLabel?: string;
   }) => WorkoutLog;
+  updateLog: (
+    logId: string,
+    input: {
+      date: string;
+      sets: Omit<SetEntry, 'id'>[];
+    }
+  ) => void;
   deleteLog: (logId: string) => void;
-  getStats: (exerciseId: string) => ExerciseStats;
-  getLogsForExercise: (exerciseId: string) => WorkoutLog[];
+  getStats: (exerciseId: string, gymId?: string) => ExerciseStats;
+  getLogsForExercise: (exerciseId: string, gymId?: string) => WorkoutLog[];
   exportBackupJson: () => string;
   importBackupJson: (json: string) => boolean;
   seedDemoLogs: () => void;
@@ -84,6 +112,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     saveAppState(state);
   }, [state, isReady]);
 
+  const colors = useMemo(
+    () => getThemeColors(state.theme.mode, state.theme.accent),
+    [state.theme.mode, state.theme.accent]
+  );
+
   const activeGym = useMemo(
     () => state.gymProfiles.find((g) => g.id === state.activeGymId) ?? state.gymProfiles[0],
     [state.gymProfiles, state.activeGymId]
@@ -107,13 +140,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const wheelPool = useMemo(() => {
     const unavailable = new Set(activeGym?.unavailableExerciseIds ?? []);
     const blockedEquip = new Set(state.filters.blockedEquipment);
+    const blockedCat = new Set(state.filters.blockedCategories ?? []);
+    const maxPerMuscle = state.filters.maxExercisesPerMuscle ?? 0;
+
+    // Count how many exercises per PRIMARY muscle group were already done today
+    const primaryMuscleCounts = new Map<MuscleGroup, number>();
+    if (maxPerMuscle > 0) {
+      for (const ex of state.exercises) {
+        if (doneTodaySet.has(ex.id) && ex.muscleGroups.length > 0) {
+          const primary = ex.muscleGroups[0];
+          primaryMuscleCounts.set(primary, (primaryMuscleCounts.get(primary) ?? 0) + 1);
+        }
+      }
+    }
 
     return state.exercises.filter((ex) => {
-      // Split or custom combo match
-      if (state.selectedSplit === 'custom') {
+      const primaryMuscle = ex.muscleGroups[0];
+      if (state.splitSystem === 'four_split' || state.splitSystem === 'five_split') {
+        const days = state.customSplits[state.splitSystem];
+        const activeDay =
+          days.find((d) => d.id === state.selectedCustomSplitDayId) ?? days[0];
+        if (
+          activeDay &&
+          activeDay.muscles.length > 0 &&
+          (!primaryMuscle || !activeDay.muscles.includes(primaryMuscle))
+        ) {
+          return false;
+        }
+      } else if (state.selectedSplit === 'custom') {
         if (
           state.customMuscles.length > 0 &&
-          !ex.muscleGroups.some((m) => state.customMuscles.includes(m))
+          (!primaryMuscle || !state.customMuscles.includes(primaryMuscle))
         ) {
           return false;
         }
@@ -121,32 +178,94 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!ex.splitTags.includes(state.selectedSplit)) return false;
       }
 
-      // Blocked manually or by equipment
       if (ex.isBlocked) return false;
       if (blockedEquip.has(ex.equipment)) return false;
-      // Not available in active gym
+      if (blockedCat.has(ex.category ?? 'strength')) return false;
       if (unavailable.has(ex.id)) return false;
-      // Temporarily skipped today
       if (skippedTodaySet.has(ex.id)) return false;
-      // Exclude already done today
       if (state.filters.excludeDoneToday && doneTodaySet.has(ex.id)) return false;
+
+      if (maxPerMuscle > 0 && ex.muscleGroups.length > 0) {
+        const primary = ex.muscleGroups[0];
+        if ((primaryMuscleCounts.get(primary) ?? 0) >= maxPerMuscle) return false;
+      }
 
       return true;
     });
   }, [
     state.exercises,
+    state.splitSystem,
+    state.customSplits,
+    state.selectedCustomSplitDayId,
     state.selectedSplit,
     state.customMuscles,
     state.filters.blockedEquipment,
+    state.filters.blockedCategories,
     state.filters.excludeDoneToday,
+    state.filters.maxExercisesPerMuscle,
     activeGym,
     skippedTodaySet,
     doneTodaySet,
   ]);
 
+  const setThemeMode = useCallback((mode: ThemeMode) => {
+    setState((prev) => ({ ...prev, theme: { ...prev.theme, mode } }));
+  }, []);
+
+  const setAccentPalette = useCallback((accent: AccentPaletteId) => {
+    setState((prev) => ({ ...prev, theme: { ...prev.theme, accent } }));
+  }, []);
+
+  const setSplitSystem = useCallback((system: SplitSystemId) => {
+    const meta = SPLIT_SYSTEMS.find((s) => s.id === system) ?? SPLIT_SYSTEMS[0];
+    setState((prev) => {
+      let nextDayId = prev.selectedCustomSplitDayId;
+      if (system === 'four_split' || system === 'five_split') {
+        const days = prev.customSplits[system];
+        if (!days.some((d) => d.id === nextDayId)) {
+          nextDayId = days[0].id;
+        }
+      }
+      return {
+        ...prev,
+        splitSystem: system,
+        selectedCustomSplitDayId: nextDayId,
+        selectedSplit: meta.days.includes(prev.selectedSplit) ? prev.selectedSplit : meta.days[0],
+      };
+    });
+  }, []);
+
   const setSelectedSplit = useCallback((split: SplitDay) => {
     setState((prev) => ({ ...prev, selectedSplit: split }));
   }, []);
+
+  const setSelectedCustomSplitDayId = useCallback((dayId: string) => {
+    setState((prev) => ({ ...prev, selectedCustomSplitDayId: dayId }));
+  }, []);
+
+  const toggleCustomSplitDayMuscle = useCallback(
+    (system: 'four_split' | 'five_split', dayId: string, muscle: MuscleGroup) => {
+      setState((prev) => {
+        const days = prev.customSplits[system].map((d) => {
+          if (d.id !== dayId) return d;
+          const exists = d.muscles.includes(muscle);
+          const next = exists
+            ? d.muscles.filter((m) => m !== muscle)
+            : [...d.muscles, muscle];
+          // Keep at least 1 muscle selected per day
+          return { ...d, muscles: next.length > 0 ? next : [muscle] };
+        });
+        return {
+          ...prev,
+          customSplits: {
+            ...prev.customSplits,
+            [system]: days,
+          },
+        };
+      });
+    },
+    []
+  );
 
   const toggleCustomMuscle = useCallback((muscle: MuscleGroup) => {
     setState((prev) => {
@@ -171,6 +290,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const toggleBlockedCategory = useCallback((category: ExerciseCategory) => {
+    setState((prev) => {
+      const current = prev.filters.blockedCategories ?? [];
+      const exists = current.includes(category);
+      const blockedCategories = exists
+        ? current.filter((c) => c !== category)
+        : [...current, category];
+      return {
+        ...prev,
+        filters: { ...prev.filters, blockedCategories },
+      };
+    });
+  }, []);
+
   const toggleExcludeDoneToday = useCallback(() => {
     setState((prev) => ({
       ...prev,
@@ -178,30 +311,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const toggleExerciseBlocked = useCallback((exerciseId: string) => {
+  const setMaxExercisesPerMuscle = useCallback((limit: number) => {
     setState((prev) => ({
       ...prev,
-      exercises: prev.exercises.map((ex) =>
-        ex.id === exerciseId ? { ...ex, isBlocked: !ex.isBlocked } : ex
-      ),
+      filters: { ...prev.filters, maxExercisesPerMuscle: Math.max(0, limit) },
     }));
   }, []);
 
-  const toggleExerciseAvailableInGym = useCallback((exerciseId: string) => {
-    setState((prev) => ({
-      ...prev,
-      gymProfiles: prev.gymProfiles.map((g) => {
-        if (g.id !== prev.activeGymId) return g;
-        const exists = g.unavailableExerciseIds.includes(exerciseId);
-        return {
-          ...g,
-          unavailableExerciseIds: exists
-            ? g.unavailableExerciseIds.filter((id) => id !== exerciseId)
-            : [...g.unavailableExerciseIds, exerciseId],
-        };
-      }),
-    }));
+  const toggleExerciseBlocked = useCallback((exerciseId: string) => {
+    setState((prev) => {
+      const targetEx = prev.exercises.find((e) => e.id === exerciseId);
+      const currentGym = prev.gymProfiles.find((g) => g.id === prev.activeGymId) ?? prev.gymProfiles[0];
+      const inGymUnavailable = currentGym?.unavailableExerciseIds.includes(exerciseId) ?? false;
+      const isCurrentlyExcluded = inGymUnavailable || Boolean(targetEx?.isBlocked);
+
+      return {
+        ...prev,
+        exercises: targetEx?.isBlocked
+          ? prev.exercises.map((ex) =>
+              ex.id === exerciseId ? { ...ex, isBlocked: false } : ex
+            )
+          : prev.exercises,
+        gymProfiles: prev.gymProfiles.map((g) => {
+          if (g.id !== prev.activeGymId) return g;
+          return {
+            ...g,
+            unavailableExerciseIds: isCurrentlyExcluded
+              ? g.unavailableExerciseIds.filter((id) => id !== exerciseId)
+              : inGymUnavailable
+                ? g.unavailableExerciseIds
+                : [...g.unavailableExerciseIds, exerciseId],
+          };
+        }),
+      };
+    });
   }, []);
+
+  const toggleExerciseAvailableInGym = toggleExerciseBlocked;
 
   const setActiveGym = useCallback((gymId: string) => {
     setState((prev) => ({ ...prev, activeGymId: gymId }));
@@ -219,6 +365,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       gymProfiles: [...prev.gymProfiles, newGym],
       activeGymId: newGym.id,
+    }));
+  }, []);
+
+  const renameGymProfile = useCallback((gymId: string, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setState((prev) => ({
+      ...prev,
+      gymProfiles: prev.gymProfiles.map((g) => (g.id === gymId ? { ...g, name: trimmed } : g)),
     }));
   }, []);
 
@@ -247,6 +402,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         id: generateId('ex_custom'),
         name: input.name.trim(),
         equipment: input.equipment,
+        category: 'strength',
         muscleGroups: input.muscleGroups,
         splitTags: input.splitTags,
         isBlocked: false,
@@ -310,7 +466,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       date: string;
       sets: Omit<SetEntry, 'id'>[];
       note?: string;
+      gymId?: string;
+      splitLabel?: string;
     }): WorkoutLog => {
+      const today = getTodayISO();
+      let resolvedSplitLabel = input.splitLabel;
+      if (!resolvedSplitLabel) {
+        if (state.splitSystem === 'four_split' || state.splitSystem === 'five_split') {
+          const days = state.customSplits[state.splitSystem];
+          const dayIdx = Math.max(
+            0,
+            days.findIndex((d) => d.id === state.selectedCustomSplitDayId)
+          );
+          resolvedSplitLabel = `Tag ${dayIdx + 1}`;
+        } else {
+          resolvedSplitLabel =
+            SPLIT_META.find((m) => m.id === state.selectedSplit)?.label ?? 'Training';
+        }
+      }
+
       const newLog: WorkoutLog = {
         id: generateId('log'),
         exerciseId: input.exerciseId,
@@ -322,8 +496,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           reps: Math.max(1, Math.round(Number(s.reps) || 1)),
         })),
         note: input.note?.trim() || undefined,
+        gymId: input.gymId ?? state.activeGymId,
+        splitLabel: resolvedSplitLabel,
       };
-      const today = getTodayISO();
       setState((prev) => {
         const doneBase = prev.skippedTodayDate === today ? prev.doneTodayIds : [];
         const nextDone =
@@ -339,6 +514,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       return newLog;
     },
+    [
+      state.activeGymId,
+      state.splitSystem,
+      state.customSplits,
+      state.selectedCustomSplitDayId,
+      state.selectedSplit,
+    ]
+  );
+
+  const updateLog = useCallback(
+    (
+      logId: string,
+      input: {
+        date: string;
+        sets: Omit<SetEntry, 'id'>[];
+      }
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        logs: prev.logs.map((l) =>
+          l.id === logId
+            ? {
+                ...l,
+                date: input.date,
+                sets: input.sets.map((s, idx) => ({
+                  id: `${generateId('set')}_${idx}`,
+                  weight: Number(s.weight) || 0,
+                  reps: Math.max(1, Math.round(Number(s.reps) || 1)),
+                })),
+              }
+            : l
+        ),
+      }));
+    },
     []
   );
 
@@ -350,19 +559,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const getStats = useCallback(
-    (exerciseId: string): ExerciseStats => calculateExerciseStats(state.logs, exerciseId),
-    [state.logs]
+    (exerciseId: string, gymId?: string): ExerciseStats => {
+      const defaultGymId = state.gymProfiles[0]?.id ?? 'gym_1';
+      const scoped = gymId
+        ? state.logs.filter((l) => (l.gymId ?? defaultGymId) === gymId)
+        : state.logs;
+      return calculateExerciseStats(scoped, exerciseId);
+    },
+    [state.logs, state.gymProfiles]
   );
 
   const getLogsForExercise = useCallback(
-    (exerciseId: string): WorkoutLog[] =>
-      state.logs
-        .filter((l) => l.exerciseId === exerciseId)
+    (exerciseId: string, gymId?: string): WorkoutLog[] => {
+      const defaultGymId = state.gymProfiles[0]?.id ?? 'gym_1';
+      return state.logs
+        .filter((l) => {
+          if (l.exerciseId !== exerciseId) return false;
+          if (gymId && (l.gymId ?? defaultGymId) !== gymId) return false;
+          return true;
+        })
         .sort((a, b) => {
           if (a.date !== b.date) return b.date.localeCompare(a.date);
           return b.createdAt - a.createdAt;
-        }),
-    [state.logs]
+        });
+    },
+    [state.logs, state.gymProfiles]
   );
 
   const exportBackupJson = useCallback(() => serializeBackup(state), [state]);
@@ -386,44 +607,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const demo: WorkoutLog[] = [
       {
         id: generateId('demo'),
-        exerciseId: 'leg_press',
+        exerciseId: 'horizontal-leg-press',
         date: daysAgo(5),
         createdAt: Date.now() - 5 * 86400000,
+        splitLabel: 'Beine',
         sets: [
           { id: 'ds1', weight: 140, reps: 12 },
           { id: 'ds2', weight: 160, reps: 10 },
           { id: 'ds3', weight: 160, reps: 9 },
         ],
-        note: 'Tiefe sauber halten, Knie nicht durchdrücken.',
       },
       {
         id: generateId('demo'),
-        exerciseId: 'leg_press',
-        date: daysAgo(12),
-        createdAt: Date.now() - 12 * 86400000,
-        sets: [
-          { id: 'ds4', weight: 130, reps: 12 },
-          { id: 'ds5', weight: 150, reps: 10 },
-          { id: 'ds6', weight: 150, reps: 10 },
-        ],
-      },
-      {
-        id: generateId('demo'),
-        exerciseId: 'chest_bench_barbell',
+        exerciseId: 'bench-press',
         date: daysAgo(3),
         createdAt: Date.now() - 3 * 86400000,
+        splitLabel: 'Push',
         sets: [
           { id: 'ds7', weight: 80, reps: 8 },
           { id: 'ds8', weight: 85, reps: 6 },
           { id: 'ds9', weight: 80, reps: 8 },
         ],
-        note: 'Starker Tag, nächstes Mal 85 kg für 7–8!',
       },
       {
         id: generateId('demo'),
-        exerciseId: 'back_lat_pulldown',
+        exerciseId: 'lat-pulldown',
         date: daysAgo(4),
         createdAt: Date.now() - 4 * 86400000,
+        splitLabel: 'Pull',
         sets: [
           { id: 'ds10', weight: 65, reps: 10 },
           { id: 'ds11', weight: 70, reps: 8 },
@@ -432,9 +643,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
       {
         id: generateId('demo'),
-        exerciseId: 'leg_curl_seated',
+        exerciseId: 'leg-curl',
         date: daysAgo(5),
         createdAt: Date.now() - 5 * 86400000,
+        splitLabel: 'Beine',
         sets: [
           { id: 'ds13', weight: 55, reps: 12 },
           { id: 'ds14', weight: 60, reps: 10 },
@@ -443,9 +655,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
       {
         id: generateId('demo'),
-        exerciseId: 'sh_lat_raise_cable',
+        exerciseId: 'cable-lateral-raise',
         date: daysAgo(3),
         createdAt: Date.now() - 3 * 86400000,
+        splitLabel: 'Push',
         sets: [
           { id: 'ds16', weight: 10, reps: 15 },
           { id: 'ds17', weight: 10, reps: 14 },
@@ -467,18 +680,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value: AppContextValue = {
     isReady,
     state,
+    colors,
     activeGym,
     wheelPool,
     doneTodaySet,
     skippedTodaySet,
+    setThemeMode,
+    setAccentPalette,
+    setSplitSystem,
     setSelectedSplit,
+    setSelectedCustomSplitDayId,
+    toggleCustomSplitDayMuscle,
     toggleCustomMuscle,
     toggleBlockedEquipment,
+    toggleBlockedCategory,
     toggleExcludeDoneToday,
+    setMaxExercisesPerMuscle,
     toggleExerciseBlocked,
     toggleExerciseAvailableInGym,
     setActiveGym,
     addGymProfile,
+    renameGymProfile,
     deleteGymProfile,
     addCustomExercise,
     deleteCustomExercise,
@@ -486,6 +708,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     markExerciseDoneToday,
     resetTodaySession,
     logWorkout,
+    updateLog,
     deleteLog,
     getStats,
     getLogsForExercise,
@@ -502,4 +725,8 @@ export function useApp(): AppContextValue {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp must be used inside AppProvider');
   return ctx;
+}
+
+export function useTheme(): ThemeColors {
+  return useApp().colors;
 }

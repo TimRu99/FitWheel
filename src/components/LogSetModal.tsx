@@ -12,8 +12,14 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Exercise, WorkoutLog } from '../types';
-import { Colors, Radius, Spacing } from '../theme';
-import { formatDateDE, getTodayISO, summarizeSets } from '../utils/format';
+import { useTheme } from '../context/AppContext';
+import { Radius, Spacing } from '../theme';
+import {
+  formatDateDE,
+  getTodayISO,
+  parseDateDEOrISO,
+  summarizeSets,
+} from '../utils/format';
 
 interface DraftSet {
   weight: string;
@@ -24,12 +30,12 @@ interface LogSetModalProps {
   visible: boolean;
   exercise: Exercise | null;
   lastLog: WorkoutLog | null;
+  editingLog?: WorkoutLog | null;
   onClose: () => void;
   onSave: (input: {
     exerciseId: string;
     date: string;
     sets: { weight: number; reps: number }[];
-    note?: string;
   }) => void;
 }
 
@@ -37,21 +43,35 @@ export function LogSetModal({
   visible,
   exercise,
   lastLog,
+  editingLog = null,
   onClose,
   onSave,
 }: LogSetModalProps) {
-  const [date, setDate] = useState(getTodayISO());
+  const colors = useTheme();
+  const [dateText, setDateText] = useState(formatDateDE(getTodayISO()));
+  const [dateError, setDateError] = useState<string | null>(null);
   const [sets, setSets] = useState<DraftSet[]>([
     { weight: '', reps: '10' },
     { weight: '', reps: '10' },
     { weight: '', reps: '10' },
   ]);
-  const [note, setNote] = useState('');
 
   useEffect(() => {
     if (!visible || !exercise) return;
-    setDate(getTodayISO());
-    setNote('');
+    setDateError(null);
+
+    if (editingLog) {
+      setDateText(formatDateDE(editingLog.date));
+      setSets(
+        editingLog.sets.map((s) => ({
+          weight: s.weight > 0 ? String(s.weight) : '0',
+          reps: String(s.reps),
+        }))
+      );
+      return;
+    }
+
+    setDateText(formatDateDE(getTodayISO()));
     if (lastLog && lastLog.sets.length > 0) {
       setSets(
         lastLog.sets.map((s) => ({
@@ -72,7 +92,7 @@ export function LogSetModal({
         { weight: '40', reps: '10' },
       ]);
     }
-  }, [visible, exercise, lastLog]);
+  }, [visible, exercise, lastLog, editingLog]);
 
   if (!exercise) return null;
 
@@ -103,15 +123,20 @@ export function LogSetModal({
   };
 
   const handleSave = () => {
+    const parsedISO = parseDateDEOrISO(dateText);
+    if (!parsedISO) {
+      setDateError('Bitte gültiges Datum im Format TT.MM.JJJJ eingeben.');
+      return;
+    }
+
     const parsedSets = sets.map((s) => ({
       weight: Math.max(0, parseFloat(s.weight) || 0),
       reps: Math.max(1, Math.round(parseFloat(s.reps) || 1)),
     }));
     onSave({
       exerciseId: exercise.id,
-      date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : getTodayISO(),
+      date: parsedISO,
       sets: parsedSets,
-      note: note.trim() || undefined,
     });
   };
 
@@ -119,138 +144,199 @@ export function LogSetModal({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
+        <View
+          style={[
+            styles.sheet,
+            { backgroundColor: colors.surface, borderColor: colors.borderLight },
+          ]}
+        >
+          <View style={[styles.handle, { backgroundColor: colors.borderLight }]} />
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.eyebrow}>EINTRAGUNG</Text>
-              <Text style={styles.title} numberOfLines={2}>
+              <Text style={[styles.eyebrow, { color: colors.accent }]}>
+                {editingLog ? 'EINTRAG BEARBEITEN' : 'EINTRAGUNG'}
+              </Text>
+              <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
                 {exercise.name}
               </Text>
             </View>
             <Pressable onPress={onClose} hitSlop={10}>
-              <Ionicons name="close" size={24} color={Colors.textSecondary} />
+              <Ionicons name="close" size={24} color={colors.textSecondary} />
             </Pressable>
           </View>
 
-          {lastLog ? (
-            <View style={styles.hintBanner}>
-              <Ionicons name="time-outline" size={14} color={Colors.accent} />
-              <Text style={styles.hintText}>
+          {!editingLog && lastLog ? (
+            <View
+              style={[
+                styles.hintBanner,
+                { backgroundColor: colors.accentDim, borderColor: colors.accentBorder },
+              ]}
+            >
+              <Ionicons name="time-outline" size={14} color={colors.accent} />
+              <Text style={[styles.hintText, { color: colors.text }]}>
                 Zuletzt ({formatDateDE(lastLog.date)}): {summarizeSets(lastLog.sets)}
               </Text>
             </View>
           ) : null}
 
-          <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
-            {/* Date row */}
+          <ScrollView
+            style={styles.scroll}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
             <View style={styles.fieldRow}>
-              <Text style={styles.label}>Datum (JJJJ-MM-TT)</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>
+                Datum (TT.MM.JJJJ)
+              </Text>
               <TextInput
-                value={date}
-                onChangeText={setDate}
-                style={styles.dateInput}
-                placeholder="2026-12-30"
-                placeholderTextColor={Colors.textMuted}
+                value={dateText}
+                onChangeText={(v) => {
+                  setDateText(v);
+                  if (dateError) setDateError(null);
+                }}
+                style={[
+                  styles.dateInput,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: dateError ? colors.danger : colors.border,
+                    color: colors.text,
+                  },
+                ]}
+                placeholder="01.01.2027"
+                placeholderTextColor={colors.textMuted}
               />
             </View>
+            {dateError ? (
+              <Text style={[styles.errorText, { color: colors.danger }]}>{dateError}</Text>
+            ) : null}
 
-            {/* Sets Header */}
             <View style={styles.setsHeader}>
-              <Text style={[styles.colLabel, { width: 42 }]}>Satz</Text>
-              <Text style={[styles.colLabel, { flex: 1, textAlign: 'center' }]}>Gewicht (kg)</Text>
-              <Text style={[styles.colLabel, { flex: 1, textAlign: 'center' }]}>Wdh.</Text>
-              <View style={{ width: 28 }} />
+              <Text style={[styles.colLabel, { width: 32, color: colors.textMuted }]}>#</Text>
+              <Text
+                style={[
+                  styles.colLabel,
+                  { flex: 1, textAlign: 'center', color: colors.textMuted },
+                ]}
+              >
+                Gewicht (kg)
+              </Text>
+              <Text
+                style={[
+                  styles.colLabel,
+                  { flex: 1, textAlign: 'center', color: colors.textMuted },
+                ]}
+              >
+                Wdh.
+              </Text>
+              <View style={{ width: 36 }} />
             </View>
 
             {sets.map((s, idx) => (
               <View key={idx} style={styles.setRow}>
-                <View style={styles.setNumBadge}>
-                  <Text style={styles.setNumText}>{idx + 1}</Text>
+                <View style={[styles.setNumBadge, { backgroundColor: colors.surfaceElevated }]}>
+                  <Text style={[styles.setNumText, { color: colors.textSecondary }]}>
+                    {idx + 1}
+                  </Text>
                 </View>
 
-                {/* Weight stepper */}
-                <View style={styles.stepper}>
+                <View
+                  style={[
+                    styles.stepper,
+                    { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+                  ]}
+                >
                   <Pressable
                     onPress={() => adjustSet(idx, 'weight', -2.5)}
-                    style={styles.stepBtn}
+                    style={[styles.stepBtn, { backgroundColor: colors.surfaceHigh }]}
+                    hitSlop={4}
                   >
-                    <Ionicons name="remove" size={15} color={Colors.text} />
+                    <Ionicons name="remove" size={16} color={colors.text} />
                   </Pressable>
                   <TextInput
                     value={s.weight}
                     onChangeText={(v) => updateSet(idx, 'weight', v)}
                     keyboardType="decimal-pad"
-                    style={styles.stepInput}
+                    style={[styles.stepInput, { color: colors.text }]}
                     selectTextOnFocus
                   />
                   <Pressable
                     onPress={() => adjustSet(idx, 'weight', 2.5)}
-                    style={styles.stepBtn}
+                    style={[styles.stepBtn, { backgroundColor: colors.surfaceHigh }]}
+                    hitSlop={4}
                   >
-                    <Ionicons name="add" size={15} color={Colors.text} />
+                    <Ionicons name="add" size={16} color={colors.text} />
                   </Pressable>
                 </View>
 
-                {/* Reps stepper */}
-                <View style={styles.stepper}>
+                <View
+                  style={[
+                    styles.stepper,
+                    { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+                  ]}
+                >
                   <Pressable
                     onPress={() => adjustSet(idx, 'reps', -1)}
-                    style={styles.stepBtn}
+                    style={[styles.stepBtn, { backgroundColor: colors.surfaceHigh }]}
+                    hitSlop={4}
                   >
-                    <Ionicons name="remove" size={15} color={Colors.text} />
+                    <Ionicons name="remove" size={16} color={colors.text} />
                   </Pressable>
                   <TextInput
                     value={s.reps}
                     onChangeText={(v) => updateSet(idx, 'reps', v)}
                     keyboardType="number-pad"
-                    style={styles.stepInput}
+                    style={[styles.stepInput, { color: colors.text }]}
                     selectTextOnFocus
                   />
                   <Pressable
                     onPress={() => adjustSet(idx, 'reps', 1)}
-                    style={styles.stepBtn}
+                    style={[styles.stepBtn, { backgroundColor: colors.surfaceHigh }]}
+                    hitSlop={4}
                   >
-                    <Ionicons name="add" size={15} color={Colors.text} />
+                    <Ionicons name="add" size={16} color={colors.text} />
                   </Pressable>
                 </View>
 
                 <Pressable
                   onPress={() => removeSet(idx)}
                   hitSlop={6}
-                  style={{ width: 28, alignItems: 'center', opacity: sets.length > 1 ? 1 : 0.25 }}
+                  style={[
+                    styles.removeSetBtn,
+                    { opacity: sets.length > 1 ? 1 : 0.25 },
+                  ]}
                   disabled={sets.length <= 1}
                 >
-                  <Ionicons name="trash-outline" size={17} color={Colors.danger} />
+                  <Ionicons name="trash-outline" size={18} color={colors.danger} />
                 </Pressable>
               </View>
             ))}
 
-            <Pressable onPress={addSet} style={styles.addSetBtn}>
-              <Ionicons name="add" size={18} color={Colors.accent} />
-              <Text style={styles.addSetText}>Weiteren Satz hinzufügen</Text>
+            <Pressable
+              onPress={addSet}
+              style={[styles.addSetBtn, { borderColor: colors.accentBorder }]}
+            >
+              <Ionicons name="add" size={18} color={colors.accent} />
+              <Text style={[styles.addSetText, { color: colors.accent }]}>
+                Weiteren Satz hinzufügen
+              </Text>
             </Pressable>
-
-            <Text style={[styles.label, { marginTop: Spacing.md }]}>Notiz (optional)</Text>
-            <TextInput
-              value={note}
-              onChangeText={setNote}
-              placeholder="z. B. Gefühl, Griffweite, nächstes Ziel..."
-              placeholderTextColor={Colors.textMuted}
-              style={styles.noteInput}
-              multiline
-            />
           </ScrollView>
 
           <Pressable
             onPress={handleSave}
-            style={({ pressed }) => [styles.saveBtn, pressed && { opacity: 0.9 }]}
+            style={({ pressed }) => [
+              styles.saveBtn,
+              { backgroundColor: colors.accent },
+              pressed && { opacity: 0.9 },
+            ]}
           >
-            <Ionicons name="checkmark-circle" size={20} color={Colors.accentText} />
-            <Text style={styles.saveBtnText}>Speichern</Text>
+            <Ionicons name="checkmark-circle" size={20} color={colors.accentText} />
+            <Text style={[styles.saveBtnText, { color: colors.accentText }]}>
+              {editingLog ? 'Änderungen speichern' : 'Speichern'}
+            </Text>
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -265,12 +351,10 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: Colors.surface,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     borderTopWidth: 1,
-    borderColor: Colors.borderLight,
-    paddingHorizontal: Spacing.lg,
+    paddingHorizontal: Spacing.md,
     paddingTop: 10,
     paddingBottom: Platform.OS === 'ios' ? 32 : Spacing.lg,
     maxHeight: '88%',
@@ -279,7 +363,6 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: Colors.borderLight,
     alignSelf: 'center',
     marginBottom: Spacing.md,
   },
@@ -290,14 +373,12 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   eyebrow: {
-    color: Colors.accent,
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.8,
     marginBottom: 2,
   },
   title: {
-    color: Colors.text,
     fontSize: 20,
     fontWeight: '800',
   },
@@ -305,16 +386,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: Colors.accentDim,
     borderWidth: 1,
-    borderColor: Colors.accentBorder,
     borderRadius: Radius.sm,
     paddingHorizontal: 10,
     paddingVertical: 7,
     marginBottom: Spacing.md,
   },
   hintText: {
-    color: Colors.text,
     fontSize: 12.5,
     fontWeight: '600',
     flex: 1,
@@ -326,34 +404,37 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.sm,
   },
   label: {
-    color: Colors.textSecondary,
     fontSize: 12.5,
     fontWeight: '700',
   },
   dateInput: {
-    backgroundColor: Colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: Colors.border,
     borderRadius: Radius.sm,
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    color: Colors.text,
-    fontSize: 13.5,
-    fontWeight: '600',
-    minWidth: 124,
+    paddingVertical: 8,
+    fontSize: 14,
+    fontWeight: '700',
+    minWidth: 128,
     textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  errorText: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: Spacing.sm,
+    textAlign: 'right',
   },
   setsHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginTop: 6,
     marginBottom: 6,
     gap: 6,
   },
   colLabel: {
-    color: Colors.textMuted,
     fontSize: 11,
     fontWeight: '700',
     textTransform: 'uppercase',
@@ -362,18 +443,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 8,
+    marginBottom: 9,
   },
   setNumBadge: {
-    width: 34,
-    height: 38,
+    width: 32,
+    height: 44,
     borderRadius: Radius.sm,
-    backgroundColor: Colors.surfaceElevated,
     alignItems: 'center',
     justifyContent: 'center',
   },
   setNumText: {
-    color: Colors.textSecondary,
     fontSize: 13,
     fontWeight: '800',
   },
@@ -381,27 +460,31 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: Colors.border,
     borderRadius: Radius.sm,
-    height: 40,
+    height: 44,
     overflow: 'hidden',
   },
   stepBtn: {
-    width: 28,
+    width: 36,
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.surfaceHigh,
   },
   stepInput: {
     flex: 1,
-    color: Colors.text,
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '700',
     textAlign: 'center',
     paddingVertical: 0,
+    minWidth: 34,
+  },
+  removeSetBtn: {
+    width: 36,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 2,
   },
   addSetBtn: {
     flexDirection: 'row',
@@ -410,39 +493,23 @@ const styles = StyleSheet.create({
     gap: 6,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: Colors.accentBorder,
     borderRadius: Radius.sm,
-    paddingVertical: 10,
+    paddingVertical: 12,
     marginTop: 4,
   },
   addSetText: {
-    color: Colors.accent,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  noteInput: {
-    backgroundColor: Colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.sm,
-    color: Colors.text,
     fontSize: 13.5,
-    padding: 10,
-    marginTop: 6,
-    minHeight: 58,
-    textAlignVertical: 'top',
+    fontWeight: '700',
   },
   saveBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: Colors.accent,
     paddingVertical: 14,
     borderRadius: Radius.md,
   },
   saveBtnText: {
-    color: Colors.accentText,
     fontSize: 15.5,
     fontWeight: '800',
   },

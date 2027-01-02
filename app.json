@@ -1,15 +1,17 @@
 {
   "expo": {
-    "name": "FitWheel",
+    "name": "Gym Randomizer",
     "slug": "fitwheel",
     "owner": "timru",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#0B0D12",
+    "backgroundColor": "#0F131C",
     "splash": {
-      "backgroundColor": "#0B0D12"
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0F131C"
     },
     "ios": {
       "supportsTablet": true,
@@ -18,7 +20,7 @@
     "android": {
       "package": "com.fitwheel.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0B0D12",
+        "backgroundColor": "#0F131C",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -27,7 +29,7 @@
     },
     "web": {
       "favicon": "./assets/favicon.png",
-      "backgroundColor": "#0B0D12"
+      "backgroundColor": "#0F131C"
     },
     "extra": {
       "eas": {

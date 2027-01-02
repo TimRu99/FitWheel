@@ -1,21 +1,107 @@
-import { EquipmentType, Exercise, GymProfile, MuscleGroup, SplitDay } from '../types';
+import { ImageSourcePropType } from 'react-native';
+import {
+  EquipmentType,
+  Exercise,
+  ExerciseCategory,
+  GymProfile,
+  MuscleGroup,
+  SplitDay,
+  SplitSystemId,
+} from '../types';
+import repdbExercises from './repdbExercises.json';
+import { LOCAL_EXERCISE_IMAGES } from './customExerciseImages';
+import { STUDIO_PACK_EXERCISES } from './studioPackExercises';
 
-export const SPLIT_META: {
+export const REPDB_IMAGE_BASE =
+  'https://cdn.jsdelivr.net/gh/RepDB/exercise-dataset@main/';
+
+export function getExerciseImageUrl(relativePath?: string): string | null {
+  if (!relativePath || relativePath.startsWith('local:')) return null;
+  if (relativePath.startsWith('http://') || relativePath.startsWith('https://')) {
+    return relativePath;
+  }
+  return `${REPDB_IMAGE_BASE}${relativePath}`;
+}
+
+export function getExerciseImageSource(relativePath?: string): ImageSourcePropType | null {
+  if (!relativePath) return null;
+  if (relativePath.startsWith('local:')) {
+    return LOCAL_EXERCISE_IMAGES[relativePath] ?? null;
+  }
+  const url = getExerciseImageUrl(relativePath);
+  return url ? { uri: url } : null;
+}
+
+export interface SplitMetaItem {
   id: SplitDay;
   label: string;
   short: string;
-  subtitle: string;
-  icon: string;
-}[] = [
-  { id: 'push', label: 'Push', short: 'Push', subtitle: 'Brust · Schulter · Trizeps', icon: 'barbell-outline' },
-  { id: 'pull', label: 'Pull', short: 'Pull', subtitle: 'Rücken · Bizeps · Rear Delt', icon: 'git-pull-request-outline' },
-  { id: 'legs', label: 'Beine', short: 'Beine', subtitle: 'Quads · Beinbizeps · Po · Waden', icon: 'walk-outline' },
-  { id: 'upper', label: 'Oberkörper', short: 'OK', subtitle: 'Brust · Rücken · Arme', icon: 'body-outline' },
-  { id: 'lower', label: 'Unterkörper', short: 'UK', subtitle: 'Komplette Beine & Core', icon: 'footsteps-outline' },
-  { id: 'full', label: 'Ganzkörper', short: 'GK', subtitle: 'Der komplette Mix', icon: 'flame-outline' },
-  { id: 'arms', label: 'Arme & Schultern', short: 'Arme', subtitle: 'Bizeps · Trizeps · Schultern', icon: 'flash-outline' },
-  { id: 'core', label: 'Core & Bauch', short: 'Core', subtitle: 'Abs · Stabilität · Rumpf', icon: 'shield-checkmark-outline' },
-  { id: 'custom', label: 'Eigene Kombi', short: 'Kombi', subtitle: 'Muskeln frei mischen', icon: 'options-outline' },
+  /** MaterialCommunityIcons icon name */
+  mciIcon: string;
+}
+
+export const SPLIT_META: SplitMetaItem[] = [
+  { id: 'push', label: 'Push', short: 'Push', mciIcon: 'dumbbell' },
+  { id: 'pull', label: 'Pull', short: 'Pull', mciIcon: 'weight-lifter' },
+  { id: 'legs', label: 'Beine', short: 'Beine', mciIcon: 'run-fast' },
+  { id: 'upper', label: 'Oberkörper', short: 'OK', mciIcon: 'arm-flex' },
+  { id: 'lower', label: 'Unterkörper', short: 'UK', mciIcon: 'human-handsdown' },
+  { id: 'full', label: 'Ganzkörper', short: 'GK', mciIcon: 'fire' },
+  { id: 'chest', label: 'Brust', short: 'Brust', mciIcon: 'shield' },
+  { id: 'back', label: 'Rücken', short: 'Rücken', mciIcon: 'human-male' },
+  { id: 'shoulders', label: 'Schultern', short: 'Schult.', mciIcon: 'arrow-up-bold-circle-outline' },
+  { id: 'arms', label: 'Arme', short: 'Arme', mciIcon: 'arm-flex-outline' },
+  { id: 'core', label: 'Core', short: 'Core', mciIcon: 'target' },
+  { id: 'chest_triceps', label: 'Brust & Tri', short: 'Br/Tri', mciIcon: 'dumbbell' },
+  { id: 'back_biceps', label: 'Rücken & Bi', short: 'Rü/Bi', mciIcon: 'arm-flex' },
+  { id: 'shoulders_core', label: 'Schulter & Core', short: 'Sch/Co', mciIcon: 'lightning-bolt' },
+  { id: 'custom', label: 'Eigene Kombi', short: 'Kombi', mciIcon: 'tune-variant' },
+];
+
+export interface SplitSystemMeta {
+  id: SplitSystemId;
+  label: string;
+  description: string;
+  days: SplitDay[];
+}
+
+export const SPLIT_SYSTEMS: SplitSystemMeta[] = [
+  {
+    id: 'ppl',
+    label: 'Push / Pull / Beine',
+    description: 'Klassischer 3er-Split',
+    days: ['push', 'pull', 'legs'],
+  },
+  {
+    id: 'upper_lower',
+    label: 'Ober- / Unterkörper',
+    description: '2–4 Trainingstage pro Woche',
+    days: ['upper', 'lower'],
+  },
+  {
+    id: 'four_split',
+    label: '4er-Split',
+    description: '4 frei anpassbare Tage',
+    days: ['chest_triceps', 'back_biceps', 'shoulders_core', 'legs'],
+  },
+  {
+    id: 'five_split',
+    label: '5er-Split',
+    description: '5 frei anpassbare Tage',
+    days: ['chest', 'back', 'shoulders', 'arms', 'legs'],
+  },
+  {
+    id: 'full',
+    label: 'Ganzkörper',
+    description: 'Kompletter Mix',
+    days: ['full', 'core'],
+  },
+  {
+    id: 'custom',
+    label: 'Eigene Kombi',
+    description: 'Muskeln frei mischen',
+    days: ['custom'],
+  },
 ];
 
 export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
@@ -24,7 +110,7 @@ export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
   shoulders: 'Schultern',
   quads: 'Quads',
   hamstrings: 'Beinbizeps',
-  glutes: 'Po / Glutes',
+  glutes: 'Po',
   calves: 'Waden',
   biceps: 'Bizeps',
   triceps: 'Trizeps',
@@ -44,572 +130,118 @@ export const ALL_MUSCLES: MuscleGroup[] = [
   'core',
 ];
 
+export const DEFAULT_CUSTOM_SPLITS = {
+  four_split: [
+    { id: '4_1', muscles: ['chest', 'triceps'] as MuscleGroup[] },
+    { id: '4_2', muscles: ['back', 'biceps'] as MuscleGroup[] },
+    { id: '4_3', muscles: ['shoulders', 'core'] as MuscleGroup[] },
+    { id: '4_4', muscles: ['quads', 'hamstrings', 'glutes', 'calves'] as MuscleGroup[] },
+  ],
+  five_split: [
+    { id: '5_1', muscles: ['chest'] as MuscleGroup[] },
+    { id: '5_2', muscles: ['back'] as MuscleGroup[] },
+    { id: '5_3', muscles: ['shoulders'] as MuscleGroup[] },
+    { id: '5_4', muscles: ['biceps', 'triceps'] as MuscleGroup[] },
+    { id: '5_5', muscles: ['quads', 'hamstrings', 'glutes', 'calves'] as MuscleGroup[] },
+  ],
+};
+
+const SHORT_MUSCLE_LABELS: Record<MuscleGroup, string> = {
+  chest: 'Brust',
+  back: 'Rücken',
+  shoulders: 'Schulter',
+  quads: 'Quads',
+  hamstrings: 'Beinbiz.',
+  glutes: 'Po',
+  calves: 'Waden',
+  biceps: 'Bi',
+  triceps: 'Tri',
+  core: 'Core',
+};
+
+export function formatCustomDayLabel(muscles: MuscleGroup[], fallback: string): string {
+  if (muscles.length === 0) return fallback;
+  const hasLegs = muscles.includes('quads') && muscles.includes('hamstrings');
+  const hasArms =
+    muscles.includes('biceps') && muscles.includes('triceps') && muscles.length === 2;
+  if (hasArms) return 'Arme';
+  if (hasLegs) {
+    const extras = muscles.filter(
+      (m) => m !== 'quads' && m !== 'hamstrings' && m !== 'glutes' && m !== 'calves'
+    );
+    if (extras.length === 0) return 'Beine';
+    return `Beine & ${SHORT_MUSCLE_LABELS[extras[0]]}`;
+  }
+  if (muscles.length === 1) return MUSCLE_LABELS[muscles[0]];
+  if (muscles.length === 2) {
+    return `${SHORT_MUSCLE_LABELS[muscles[0]]} & ${SHORT_MUSCLE_LABELS[muscles[1]]}`;
+  }
+  return `${SHORT_MUSCLE_LABELS[muscles[0]]} +${muscles.length - 1}`;
+}
+
 export const EQUIPMENT_LABELS: Record<EquipmentType, string> = {
   machine: 'Maschine',
+  smith: 'Multipresse',
   cable: 'Kabelzug',
   barbell: 'Langhantel',
   dumbbell: 'Kurzhantel',
+  ez_bar: 'SZ-Stange',
+  kettlebell: 'Kettlebell',
   bodyweight: 'Eigengewicht',
+  bands: 'Bänder & Ringe',
   other: 'Sonstiges',
 };
 
 export const EQUIPMENT_ICONS: Record<EquipmentType, string> = {
   machine: 'hardware-chip-outline',
+  smith: 'grid-outline',
   cable: 'swap-vertical-outline',
   barbell: 'barbell-outline',
   dumbbell: 'fitness-outline',
+  ez_bar: 'pulse-outline',
+  kettlebell: 'bowling-ball-outline',
   bodyweight: 'body-outline',
+  bands: 'git-commit-outline',
   other: 'construct-outline',
 };
 
 export const ALL_EQUIPMENT: EquipmentType[] = [
   'machine',
+  'smith',
   'cable',
   'barbell',
   'dumbbell',
+  'ez_bar',
+  'kettlebell',
   'bodyweight',
+  'bands',
   'other',
 ];
 
+export const CATEGORY_LABELS: Record<ExerciseCategory, string> = {
+  strength: 'Krafttraining',
+  stretching: 'Stretching & Mobility',
+  cardio: 'Cardio',
+};
+
+export const CATEGORY_ICONS: Record<ExerciseCategory, string> = {
+  strength: 'barbell-outline',
+  stretching: 'accessibility-outline',
+  cardio: 'heart-outline',
+};
+
+export const ALL_CATEGORIES: ExerciseCategory[] = ['strength', 'stretching', 'cardio'];
+
 export const DEFAULT_GYM_PROFILES: GymProfile[] = [
   {
-    id: 'gym_main',
-    name: 'Mein Haupt-Gym',
+    id: 'gym_1',
+    name: 'Gym 1',
     unavailableExerciseIds: [],
   },
-  {
-    id: 'gym_compact',
-    name: 'Kleines Studio / Hotel',
-    unavailableExerciseIds: [
-      'leg_hack_squat',
-      'leg_pendulum_squat',
-      'leg_hip_thrust_machine',
-      'back_tbar_chest_supported',
-      'chest_plate_incline',
-    ],
-  },
 ];
 
+/** All 734 curated German exercises: 708 from RepDB (repdb.co) + 26 FitWheel Studio-Pack gym classics */
 export const DEFAULT_EXERCISES: Exercise[] = [
-  // --- PUSH: BRUST ---
-  {
-    id: 'chest_bench_barbell',
-    name: 'Bankdrücken (Langhantel)',
-    muscleGroups: ['chest', 'triceps', 'shoulders'],
-    splitTags: ['push', 'upper', 'full'],
-    equipment: 'barbell',
-    isBlocked: false,
-  },
-  {
-    id: 'chest_incline_db',
-    name: 'Schrägbankdrücken (Kurzhantel)',
-    muscleGroups: ['chest', 'shoulders', 'triceps'],
-    splitTags: ['push', 'upper', 'full'],
-    equipment: 'dumbbell',
-    isBlocked: false,
-  },
-  {
-    id: 'chest_incline_barbell',
-    name: 'Schrägbankdrücken (Langhantel)',
-    muscleGroups: ['chest', 'shoulders', 'triceps'],
-    splitTags: ['push', 'upper'],
-    equipment: 'barbell',
-    isBlocked: false,
-  },
-  {
-    id: 'chest_press_machine',
-    name: 'Brustpresse (Maschine)',
-    muscleGroups: ['chest', 'triceps'],
-    splitTags: ['push', 'upper', 'full'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'chest_plate_incline',
-    name: 'Incline Chest Press (Plate-Loaded)',
-    muscleGroups: ['chest', 'shoulders'],
-    splitTags: ['push', 'upper'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'chest_pec_deck',
-    name: 'Butterfly / Pec Deck',
-    muscleGroups: ['chest'],
-    splitTags: ['push', 'upper'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'chest_cable_fly',
-    name: 'Kabelzug Flys (Mitte/Unten)',
-    muscleGroups: ['chest'],
-    splitTags: ['push', 'upper'],
-    equipment: 'cable',
-    isBlocked: false,
-  },
-  {
-    id: 'chest_db_flat',
-    name: 'Flachbankdrücken (Kurzhantel)',
-    muscleGroups: ['chest', 'triceps'],
-    splitTags: ['push', 'upper', 'full'],
-    equipment: 'dumbbell',
-    isBlocked: false,
-  },
-  {
-    id: 'chest_dips_bw',
-    name: 'Dips (Brust-Fokus)',
-    muscleGroups: ['chest', 'triceps', 'shoulders'],
-    splitTags: ['push', 'upper', 'arms'],
-    equipment: 'bodyweight',
-    isBlocked: false,
-  },
-  {
-    id: 'chest_pushups_bw',
-    name: 'Liegestütze',
-    muscleGroups: ['chest', 'triceps', 'core'],
-    splitTags: ['push', 'full'],
-    equipment: 'bodyweight',
-    isBlocked: false,
-  },
-
-  // --- PUSH: SCHULTERN ---
-  {
-    id: 'sh_overhead_barbell',
-    name: 'Military Press (Langhantel)',
-    muscleGroups: ['shoulders', 'triceps'],
-    splitTags: ['push', 'upper', 'full', 'arms'],
-    equipment: 'barbell',
-    isBlocked: false,
-  },
-  {
-    id: 'sh_press_db',
-    name: 'Schulterdrücken (Kurzhantel)',
-    muscleGroups: ['shoulders', 'triceps'],
-    splitTags: ['push', 'upper', 'arms'],
-    equipment: 'dumbbell',
-    isBlocked: false,
-  },
-  {
-    id: 'sh_press_machine',
-    name: 'Schulterpresse (Maschine)',
-    muscleGroups: ['shoulders', 'triceps'],
-    splitTags: ['push', 'upper', 'arms'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'sh_lat_raise_db',
-    name: 'Seitheben (Kurzhantel)',
-    muscleGroups: ['shoulders'],
-    splitTags: ['push', 'upper', 'arms'],
-    equipment: 'dumbbell',
-    isBlocked: false,
-  },
-  {
-    id: 'sh_lat_raise_cable',
-    name: 'Seitheben (Kabelzug)',
-    muscleGroups: ['shoulders'],
-    splitTags: ['push', 'upper', 'arms'],
-    equipment: 'cable',
-    isBlocked: false,
-  },
-  {
-    id: 'sh_lat_raise_machine',
-    name: 'Seitheben-Maschine',
-    muscleGroups: ['shoulders'],
-    splitTags: ['push', 'arms'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'sh_front_raise_cable',
-    name: 'Frontheben (Kabel / KH)',
-    muscleGroups: ['shoulders'],
-    splitTags: ['push', 'arms'],
-    equipment: 'cable',
-    isBlocked: false,
-  },
-
-  // --- PUSH: TRIZEPS ---
-  {
-    id: 'tri_pushdown_rope',
-    name: 'Trizeps-Pushdown (Seil)',
-    muscleGroups: ['triceps'],
-    splitTags: ['push', 'upper', 'arms'],
-    equipment: 'cable',
-    isBlocked: false,
-  },
-  {
-    id: 'tri_pushdown_bar',
-    name: 'Trizepsdrücken (Stange/V-Griff)',
-    muscleGroups: ['triceps'],
-    splitTags: ['push', 'arms'],
-    equipment: 'cable',
-    isBlocked: false,
-  },
-  {
-    id: 'tri_overhead_cable',
-    name: 'Overhead Trizeps (Kabelzug)',
-    muscleGroups: ['triceps'],
-    splitTags: ['push', 'arms'],
-    equipment: 'cable',
-    isBlocked: false,
-  },
-  {
-    id: 'tri_skullcrushers',
-    name: 'Skullcrushers (SZ-Stange)',
-    muscleGroups: ['triceps'],
-    splitTags: ['push', 'arms'],
-    equipment: 'other',
-    isBlocked: false,
-  },
-  {
-    id: 'tri_dip_machine',
-    name: 'Dip-Maschine (Trizeps)',
-    muscleGroups: ['triceps', 'chest'],
-    splitTags: ['push', 'arms'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-
-  // --- PULL: RÜCKEN ---
-  {
-    id: 'back_lat_pulldown',
-    name: 'Latzug (Breit)',
-    muscleGroups: ['back', 'biceps'],
-    splitTags: ['pull', 'upper', 'full'],
-    equipment: 'cable',
-    isBlocked: false,
-  },
-  {
-    id: 'back_lat_pulldown_close',
-    name: 'Latzug (Eng / V-Griff)',
-    muscleGroups: ['back', 'biceps'],
-    splitTags: ['pull', 'upper'],
-    equipment: 'cable',
-    isBlocked: false,
-  },
-  {
-    id: 'back_pullups_bw',
-    name: 'Klimmzüge',
-    muscleGroups: ['back', 'biceps'],
-    splitTags: ['pull', 'upper', 'full'],
-    equipment: 'bodyweight',
-    isBlocked: false,
-  },
-  {
-    id: 'back_row_cable',
-    name: 'Rudern am Kabelzug (Sitzend)',
-    muscleGroups: ['back', 'biceps'],
-    splitTags: ['pull', 'upper', 'full'],
-    equipment: 'cable',
-    isBlocked: false,
-  },
-  {
-    id: 'back_row_machine',
-    name: 'Rudermaschine (Chest-Supported)',
-    muscleGroups: ['back', 'biceps'],
-    splitTags: ['pull', 'upper', 'full'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'back_tbar_chest_supported',
-    name: 'T-Bar Rudern',
-    muscleGroups: ['back', 'biceps'],
-    splitTags: ['pull', 'upper'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'back_row_barbell',
-    name: 'Langhantel-Rudern',
-    muscleGroups: ['back', 'biceps', 'hamstrings'],
-    splitTags: ['pull', 'upper', 'full'],
-    equipment: 'barbell',
-    isBlocked: false,
-  },
-  {
-    id: 'back_row_db',
-    name: 'Einarmiges Kurzhantel-Rudern',
-    muscleGroups: ['back', 'biceps'],
-    splitTags: ['pull', 'upper'],
-    equipment: 'dumbbell',
-    isBlocked: false,
-  },
-  {
-    id: 'back_pullover_cable',
-    name: 'Überzüge am Kabel (Straight-Arm)',
-    muscleGroups: ['back'],
-    splitTags: ['pull', 'upper'],
-    equipment: 'cable',
-    isBlocked: false,
-  },
-  {
-    id: 'back_face_pulls',
-    name: 'Face Pulls (Kabelzug)',
-    muscleGroups: ['back', 'shoulders'],
-    splitTags: ['pull', 'upper', 'arms'],
-    equipment: 'cable',
-    isBlocked: false,
-  },
-  {
-    id: 'back_reverse_fly_machine',
-    name: 'Reverse Butterfly (Hintere Schulter)',
-    muscleGroups: ['back', 'shoulders'],
-    splitTags: ['pull', 'upper', 'arms'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'back_shrugs_db',
-    name: 'Shrugs (Kurzhantel)',
-    muscleGroups: ['back', 'shoulders'],
-    splitTags: ['pull'],
-    equipment: 'dumbbell',
-    isBlocked: false,
-  },
-  {
-    id: 'back_deadlift',
-    name: 'Kreuzheben (Klassisch)',
-    muscleGroups: ['back', 'hamstrings', 'glutes'],
-    splitTags: ['pull', 'lower', 'full'],
-    equipment: 'barbell',
-    isBlocked: false,
-  },
-
-  // --- PULL: BIZEPS ---
-  {
-    id: 'bi_curl_db',
-    name: 'Kurzhantel-Curls (Stehend)',
-    muscleGroups: ['biceps'],
-    splitTags: ['pull', 'upper', 'arms'],
-    equipment: 'dumbbell',
-    isBlocked: false,
-  },
-  {
-    id: 'bi_incline_curl',
-    name: 'Schrägbank-Curls (Kurzhantel)',
-    muscleGroups: ['biceps'],
-    splitTags: ['pull', 'arms'],
-    equipment: 'dumbbell',
-    isBlocked: false,
-  },
-  {
-    id: 'bi_hammer_curl',
-    name: 'Hammer-Curls (Kurzhantel)',
-    muscleGroups: ['biceps'],
-    splitTags: ['pull', 'arms'],
-    equipment: 'dumbbell',
-    isBlocked: false,
-  },
-  {
-    id: 'bi_cable_curl',
-    name: 'Bizeps-Curls am Kabelzug',
-    muscleGroups: ['biceps'],
-    splitTags: ['pull', 'arms'],
-    equipment: 'cable',
-    isBlocked: false,
-  },
-  {
-    id: 'bi_preacher_machine',
-    name: 'Preacher-Curl-Maschine / Scottbank',
-    muscleGroups: ['biceps'],
-    splitTags: ['pull', 'arms'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'bi_ez_bar_curl',
-    name: 'SZ-Stangen-Curls',
-    muscleGroups: ['biceps'],
-    splitTags: ['pull', 'arms'],
-    equipment: 'other',
-    isBlocked: false,
-  },
-
-  // --- BEINE: QUADS ---
-  {
-    id: 'leg_press',
-    name: 'Beinpresse',
-    muscleGroups: ['quads', 'glutes'],
-    splitTags: ['legs', 'lower', 'full'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'leg_squat_barbell',
-    name: 'Kniebeugen (Langhantel)',
-    muscleGroups: ['quads', 'glutes', 'core'],
-    splitTags: ['legs', 'lower', 'full'],
-    equipment: 'barbell',
-    isBlocked: false,
-  },
-  {
-    id: 'leg_hack_squat',
-    name: 'Hackenschmidt / Hack Squat',
-    muscleGroups: ['quads', 'glutes'],
-    splitTags: ['legs', 'lower'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'leg_pendulum_squat',
-    name: 'Pendulum Squat',
-    muscleGroups: ['quads', 'glutes'],
-    splitTags: ['legs', 'lower'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'leg_extension',
-    name: 'Beinstrecker (Leg Extension)',
-    muscleGroups: ['quads'],
-    splitTags: ['legs', 'lower'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'leg_bulgarian_split',
-    name: 'Bulgarian Split Squats (KH)',
-    muscleGroups: ['quads', 'glutes'],
-    splitTags: ['legs', 'lower', 'full'],
-    equipment: 'dumbbell',
-    isBlocked: false,
-  },
-  {
-    id: 'leg_lunges_db',
-    name: 'Ausfallschritte (Kurzhantel)',
-    muscleGroups: ['quads', 'glutes'],
-    splitTags: ['legs', 'lower'],
-    equipment: 'dumbbell',
-    isBlocked: false,
-  },
-  {
-    id: 'leg_bw_squat',
-    name: 'Air Squats (Eigengewicht)',
-    muscleGroups: ['quads', 'glutes'],
-    splitTags: ['legs', 'lower', 'full'],
-    equipment: 'bodyweight',
-    isBlocked: false,
-  },
-
-  // --- BEINE: BEINBIZEPS & PO ---
-  {
-    id: 'leg_rdl_barbell',
-    name: 'Rumänisches Kreuzheben (RDL)',
-    muscleGroups: ['hamstrings', 'glutes', 'back'],
-    splitTags: ['legs', 'lower', 'full'],
-    equipment: 'barbell',
-    isBlocked: false,
-  },
-  {
-    id: 'leg_curl_seated',
-    name: 'Beinbeuger (Sitzend)',
-    muscleGroups: ['hamstrings'],
-    splitTags: ['legs', 'lower'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'leg_curl_lying',
-    name: 'Beinbeuger (Liegend)',
-    muscleGroups: ['hamstrings'],
-    splitTags: ['legs', 'lower'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'leg_hip_thrust_machine',
-    name: 'Hip Thrust (Maschine)',
-    muscleGroups: ['glutes', 'hamstrings'],
-    splitTags: ['legs', 'lower'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'leg_abductor',
-    name: 'Abduktoren-Maschine',
-    muscleGroups: ['glutes'],
-    splitTags: ['legs', 'lower'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'leg_adductor',
-    name: 'Adduktoren-Maschine',
-    muscleGroups: ['quads', 'glutes'],
-    splitTags: ['legs', 'lower'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'leg_hyperextension',
-    name: 'Hyperextensions (45° Bank)',
-    muscleGroups: ['hamstrings', 'glutes', 'back'],
-    splitTags: ['legs', 'pull', 'lower'],
-    equipment: 'bodyweight',
-    isBlocked: false,
-  },
-
-  // --- WADEN ---
-  {
-    id: 'calf_standing',
-    name: 'Wadenheben (Stehend)',
-    muscleGroups: ['calves'],
-    splitTags: ['legs', 'lower'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'calf_seated',
-    name: 'Wadenheben (Sitzend)',
-    muscleGroups: ['calves'],
-    splitTags: ['legs', 'lower'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-
-  // --- CORE / BAUCH ---
-  {
-    id: 'core_cable_crunch',
-    name: 'Cable Crunches (Kniend)',
-    muscleGroups: ['core'],
-    splitTags: ['core', 'lower', 'full'],
-    equipment: 'cable',
-    isBlocked: false,
-  },
-  {
-    id: 'core_ab_machine',
-    name: 'Bauchpresse (Maschine)',
-    muscleGroups: ['core'],
-    splitTags: ['core', 'lower'],
-    equipment: 'machine',
-    isBlocked: false,
-  },
-  {
-    id: 'core_hanging_leg_raise',
-    name: 'Beinheben (Hängend)',
-    muscleGroups: ['core'],
-    splitTags: ['core', 'full'],
-    equipment: 'bodyweight',
-    isBlocked: false,
-  },
-  {
-    id: 'core_plank',
-    name: 'Plank',
-    muscleGroups: ['core'],
-    splitTags: ['core'],
-    equipment: 'bodyweight',
-    isBlocked: false,
-  },
-  {
-    id: 'core_russian_twist',
-    name: 'Russian Twists (Scheibe/Kettlebell)',
-    muscleGroups: ['core'],
-    splitTags: ['core'],
-    equipment: 'other',
-    isBlocked: false,
-  },
-];
+  ...STUDIO_PACK_EXERCISES,
+  ...(repdbExercises as Exercise[]),
+].sort((a, b) => a.name.localeCompare(b.name, 'de'));
